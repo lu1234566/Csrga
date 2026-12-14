@@ -1,0 +1,6 @@
+{
+  "name": "Mentoria360 — Hub Pedagógico e de Mentoria",
+  "description": "Hub pedagógico e de mentoria unificado para acompanhamento de estudantes MYP e DP, linha do tempo de atendimentos, Kanban de projetos, apoios acadêmicos, radar pedagógico e governança LGPD.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

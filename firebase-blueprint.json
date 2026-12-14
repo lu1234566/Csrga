@@ -1,0 +1,200 @@
+{
+  "entities": {
+    "StaffProfile": {
+      "title": "StaffProfile",
+      "description": "Perfil de acesso RBAC da equipe escolar",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "role": { "type": "string", "enum": ["coordenacao", "mentor", "professor", "apoio_eventos"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "role", "createdAt", "updatedAt"]
+    },
+    "StudentRecord": {
+      "title": "StudentRecord",
+      "description": "Cadastro pedagógico normalizado do estudante",
+      "type": "object",
+      "properties": {
+        "raCode": { "type": "string", "minLength": 4, "maxLength": 24, "pattern": "^[A-Z0-9\\-]+$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "institutionalEmail": { "type": "string", "format": "email", "maxLength": 160 },
+        "classCode": { "type": "string", "enum": ["1MIN1", "2MIN1", "2MIN2", "3MIN1"] },
+        "programStage": { "type": "string", "enum": ["MYP", "DP"] },
+        "academicYear": { "type": "number" },
+        "status": { "type": "string", "enum": ["ativo", "transferido"] },
+        "areasOfInterest": { "type": "array" },
+        "clubs": { "type": "array" },
+        "olympiads": { "type": "array" },
+        "hasPei": { "type": "boolean" },
+        "hasDietaryAlert": { "type": "boolean" },
+        "hasCareAlert": { "type": "boolean" },
+        "councilAlert": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["raCode", "fullName", "institutionalEmail", "classCode", "programStage", "academicYear", "status", "areasOfInterest", "clubs", "olympiads", "hasPei", "hasDietaryAlert", "hasCareAlert", "councilAlert", "createdAt", "updatedAt"]
+    },
+    "AcademicMilestone": {
+      "title": "AcademicMilestone",
+      "description": "Acompanhamento de Personal Project, CAS e Extended Essay",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "classCode": { "type": "string", "enum": ["1MIN1", "2MIN1", "2MIN2", "3MIN1"] },
+        "type": { "type": "string", "enum": ["personal_project", "cas", "extended_essay"] },
+        "subjectArea": { "type": "string", "maxLength": 100 },
+        "titleOrTopic": { "type": "string", "maxLength": 240 },
+        "supervisorName": { "type": "string", "maxLength": 120 },
+        "stageStatus": { "type": "string", "enum": ["nao_iniciado", "tema_definido", "em_andamento", "atencao", "concluido"] },
+        "nextDeadline": { "type": "string", "maxLength": 32 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "updatedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "classCode", "type", "subjectArea", "titleOrTopic", "supervisorName", "stageStatus", "nextDeadline", "notes", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "SupportPlan": {
+      "title": "SupportPlan",
+      "description": "Plano de apoio acadêmico por disciplina",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "classCode": { "type": "string", "enum": ["1MIN1", "2MIN1", "2MIN2", "3MIN1"] },
+        "subject": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "status": { "type": "string", "enum": ["convocado", "voluntario", "nao_frequenta", "concluido"] },
+        "hasPei": { "type": "boolean" },
+        "legacyDocUrl": { "type": "string", "maxLength": 400 },
+        "updatedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "classCode", "subject", "status", "hasPei", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "PeiRecord": {
+      "title": "PeiRecord",
+      "description": "Resumo sigiloso de PEI isolado exclusivamente para Coordenação",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "peiSummary": { "type": "string", "minLength": 5, "maxLength": 2000 },
+        "accommodations": { "type": "string", "maxLength": 1000 },
+        "updatedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "peiSummary", "accommodations", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "TimelineRecord": {
+      "title": "TimelineRecord",
+      "description": "Registro cronológico de mentoria, família, college, conselho ou ocorrência",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "classCode": { "type": "string", "enum": ["1MIN1", "2MIN1", "2MIN2", "3MIN1"] },
+        "authorUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "category": { "type": "string", "enum": ["mentor_chat", "family_meeting", "college_meeting", "class_council", "incident", "observation"] },
+        "occurredAt": { "type": "string", "maxLength": 32 },
+        "summary": { "type": "string", "minLength": 5, "maxLength": 2500 },
+        "actionItems": { "type": "string", "maxLength": 1200 },
+        "followUpDate": { "type": "string", "maxLength": 32 },
+        "followUpStatus": { "type": "string", "enum": ["aberto", "em_progresso", "resolvido"] },
+        "visibilityLevel": { "type": "string", "enum": ["geral", "mentoria", "restrito_coordenacao"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "classCode", "authorUid", "authorName", "category", "occurredAt", "summary", "actionItems", "followUpDate", "followUpStatus", "visibilityLevel", "createdAt", "updatedAt"]
+    },
+    "DietaryAlert": {
+      "title": "DietaryAlert",
+      "description": "Restrições alimentares e alergias acessíveis para equipe de eventos",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "classCode": { "type": "string", "enum": ["1MIN1", "2MIN1", "2MIN2", "3MIN1"] },
+        "alertType": { "type": "string", "enum": ["alergia_alimentar", "restricao_religiosa"] },
+        "description": { "type": "string", "minLength": 3, "maxLength": 500 },
+        "severity": { "type": "string", "enum": ["info", "atencao", "critico"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "studentName", "classCode", "alertType", "description", "severity", "createdAt", "updatedAt"]
+    },
+    "CareAlert": {
+      "title": "CareAlert",
+      "description": "Alertas emocionais e de acompanhamento especial com restrição de visibilidade",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "classCode": { "type": "string", "enum": ["1MIN1", "2MIN1", "2MIN2", "3MIN1"] },
+        "alertType": { "type": "string", "enum": ["acompanhamento_especial", "alerta_emocional"] },
+        "description": { "type": "string", "minLength": 3, "maxLength": 800 },
+        "severity": { "type": "string", "enum": ["info", "atencao", "critico"] },
+        "visibilityLevel": { "type": "string", "enum": ["mentoria", "restrito_coordenacao"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "classCode", "alertType", "description", "severity", "visibilityLevel", "createdAt", "updatedAt"]
+    },
+    "AuditLogEntry": {
+      "title": "AuditLogEntry",
+      "description": "Trilha imutável de auditoria LGPD para leitura e edição de dados sensíveis",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "actorRole": { "type": "string", "enum": ["coordenacao", "mentor", "professor", "apoio_eventos"] },
+        "action": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "targetType": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "details": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorName", "actorRole", "action", "targetType", "targetId", "details", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/staff_profiles/{uid}": {
+      "schema": { "$ref": "#/entities/StaffProfile" },
+      "description": "Perfis de acesso RBAC da equipe pedagógica"
+    },
+    "/students/{studentId}": {
+      "schema": { "$ref": "#/entities/StudentRecord" },
+      "description": "Cadastro dos 93 estudantes distribuídos em 1MIN1, 2MIN1, 2MIN2 e 3MIN1"
+    },
+    "/academic_milestones/{milestoneId}": {
+      "schema": { "$ref": "#/entities/AcademicMilestone" },
+      "description": "Projetos Personal Project (MYP), CAS e Extended Essay (DP)"
+    },
+    "/support_plans/{planId}": {
+      "schema": { "$ref": "#/entities/SupportPlan" },
+      "description": "Apoios acadêmicos convocados e voluntários por disciplina"
+    },
+    "/pei_records/{studentId}": {
+      "schema": { "$ref": "#/entities/PeiRecord" },
+      "description": "Resumos clínicos/pedagógicos de PEI restritos exclusivamente à Coordenação"
+    },
+    "/timeline_records/{recordId}": {
+      "schema": { "$ref": "#/entities/TimelineRecord" },
+      "description": "Linha do tempo unificada de atendimentos substituindo os 426 Google Docs"
+    },
+    "/dietary_alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/DietaryAlert" },
+      "description": "Restrições alimentares isoladas para consulta de Apoio e Eventos"
+    },
+    "/care_alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/CareAlert" },
+      "description": "Alertas de acompanhamento especial e emocional com sigilo por perfil"
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLogEntry" },
+      "description": "Trilha de auditoria LGPD somente anexação (append-only)"
+    }
+  }
+}
