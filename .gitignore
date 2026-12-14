@@ -6,3 +6,10 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Dados escolares: nunca versionar arquivos de importação
+*.xlsx
+*.xlsm
+/private-import/
+/import-output/
+.env.local

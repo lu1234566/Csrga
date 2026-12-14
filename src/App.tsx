@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { onAuthStateChanged, type User } from 'firebase/auth';
+import React, { useCallback, useState } from 'react';
+import type { User } from 'firebase/auth';
+import { WorkspaceV2, type WorkspaceEntry } from './components/WorkspaceV2';
 import { Menu, Plus } from 'lucide-react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Sidebar } from './components/Sidebar';
@@ -9,17 +10,7 @@ import { KanbanView } from './components/KanbanView';
 import { RadarReportsView } from './components/RadarReportsView';
 import { GovernanceEtlView } from './components/GovernanceEtlView';
 import { QuickRecordModal } from './components/QuickRecordModal';
-import { generateSeedDataset2026, REFERENCE_TODAY } from './data/seed2026';
-import {
-  auth,
-  fetchCloudOverlay,
-  persistAuditLog,
-  persistMilestoneUpdate,
-  persistSupportUpdate,
-  persistTimelineRecord,
-  signInWithGoogleStaff,
-  signOutStaff,
-} from './lib/firebase';
+import { generateSeedDataset2026 } from './data/seed2026';
 import {
   computeKpis,
   getAllowedTimelineCategoriesForRole,
@@ -39,13 +30,14 @@ import type {
   TimelineRecord,
 } from './types/pedagogical';
 
-const LOCAL_STORAGE_KEY = 'mentoria360_state_v1';
+const TODAY = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 
 const VIEW_BREADCRUMBS: Record<ActiveView, string> = {
   dashboard: 'Ano Letivo 2026 / Painel Geral & Turmas',
   kanban: 'Ano Letivo 2026 / Central de Projetos (Kanban)',
   radar: 'Ano Letivo 2026 / Radar Pedagógico & Relatórios',
   governance: 'Ano Letivo 2026 / Governança LGPD & Saneamento ETL',
+  workspace: 'Gestão pedagógica / V2',
 };
 
 function nowFormatted(): string {
@@ -58,33 +50,7 @@ function nowFormatted(): string {
   return `${yyyy}-${mm}-${dd} ${hh}:${min}`;
 }
 
-function loadInitialDataset(): HubDataset {
-  const base = generateSeedDataset2026();
-  try {
-    const raw = window.localStorage.getItem(LOCAL_STORAGE_KEY);
-    if (!raw) return base;
-    const saved = JSON.parse(raw) as Partial<HubDataset>;
-    if (
-      Array.isArray(saved.students) &&
-      saved.students.length === 93 &&
-      Array.isArray(saved.timelineRecords) &&
-      Array.isArray(saved.milestones) &&
-      Array.isArray(saved.supportPlans) &&
-      Array.isArray(saved.auditLogs)
-    ) {
-      return {
-        ...base,
-        timelineRecords: saved.timelineRecords,
-        milestones: saved.milestones,
-        supportPlans: saved.supportPlans,
-        auditLogs: saved.auditLogs,
-      };
-    }
-  } catch {
-    // Ignore malformed local storage
-  }
-  return base;
-}
+function loadInitialDataset(): HubDataset { return generateSeedDataset2026(); }
 
 function AppShell() {
   const [dataset, setDataset] = useState<HubDataset>(() => loadInitialDataset());
@@ -98,11 +64,12 @@ function AppShell() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  const [authUser, setAuthUser] = useState<User | null>(null);
-  const [authLoading, setAuthLoading] = useState(false);
+  const authUser: User | null = null;
+  const authLoading = false;
+  const [workspaceEntries, setWorkspaceEntries] = useState<WorkspaceEntry[]>([]);
 
   const sidebarCounts = React.useMemo(() => {
-    const kpis = computeKpis(dataset, 'ALL', activeRole, REFERENCE_TODAY);
+    const kpis = computeKpis(dataset, 'ALL', activeRole, TODAY);
     const studentsWithSupport = new Set(dataset.supportPlans.map((p) => p.studentId));
     const councilNoSupport = dataset.students.filter(
       (s) => s.councilAlert && !studentsWithSupport.has(s.id)
@@ -121,74 +88,9 @@ function AppShell() {
     }, 3200);
   }, []);
 
-  // Persist dataset deltas to localStorage for seamless reload continuity
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(
-        LOCAL_STORAGE_KEY,
-        JSON.stringify({
-          students: dataset.students,
-          timelineRecords: dataset.timelineRecords,
-          milestones: dataset.milestones,
-          supportPlans: dataset.supportPlans,
-          auditLogs: dataset.auditLogs,
-        })
-      );
-    } catch {
-      // Ignore quota errors
-    }
-  }, [dataset]);
-
-  // Listen to Firebase Auth state & pull Firestore overlay once authenticated
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      setAuthUser(user);
-      if (user) {
-        try {
-          const overlay = await fetchCloudOverlay(activeRole);
-          setDataset((prev) => {
-            const existingTlIds = new Set(prev.timelineRecords.map((t) => t.id));
-            const mergedTl = [
-              ...overlay.timelineRecords.filter((t) => !existingTlIds.has(t.id)),
-              ...prev.timelineRecords,
-            ];
-
-            const msMap = new Map(overlay.milestones.map((m) => [m.id, m]));
-            const mergedMs = prev.milestones.map((m) => {
-              const cloudM = msMap.get(m.id);
-              return cloudM?.stageStatus ? { ...m, stageStatus: cloudM.stageStatus } : m;
-            });
-
-            const spMap = new Map(overlay.supportPlans.map((p) => [p.id, p]));
-            const mergedSp = prev.supportPlans.map((p) => {
-              const cloudP = spMap.get(p.id);
-              return cloudP?.status ? { ...p, status: cloudP.status } : p;
-            });
-
-            const existingAudIds = new Set(prev.auditLogs.map((a) => a.id));
-            const mergedAud = [
-              ...overlay.auditLogs.filter((a) => !existingAudIds.has(a.id)),
-              ...prev.auditLogs,
-            ];
-
-            return {
-              ...prev,
-              timelineRecords: mergedTl,
-              milestones: mergedMs,
-              supportPlans: mergedSp,
-              auditLogs: mergedAud,
-            };
-          });
-        } catch {
-          // Graceful fallback if cloud rules restrict current role or offline
-        }
-      }
-    });
-    return unsubscribe;
-  }, [activeRole]);
-
+  // V2 is a synthetic, memory-only sandbox. Never mix cloud or cached student data with a role simulator.
   const currentUserName =
-    authUser?.displayName ||
+    
     (activeRole === 'coordenacao'
       ? 'Coord. Patrícia Duarte'
       : activeRole === 'mentor'
@@ -197,7 +99,7 @@ function AppShell() {
           ? 'Profa. Carla Rezende'
           : 'Equipe de Eventos');
 
-  const currentUserUid = authUser?.uid || `local_${activeRole}`;
+  const currentUserUid = `local_${activeRole}`;
 
   const appendAudit = useCallback(
     (action: string, targetType: string, targetId: string, details: string) => {
@@ -216,42 +118,27 @@ function AppShell() {
         ...prev,
         auditLogs: [entry, ...prev.auditLogs],
       }));
-      if (authUser) {
-        void persistAuditLog(entry).catch(() => {});
-      }
+
     },
     [activeRole, authUser, currentUserName, currentUserUid]
   );
 
   const handleChangeRole = (role: StaffRole) => {
     setActiveRole(role);
+    if (role !== 'coordenacao' && activeView === 'governance') setActiveView('dashboard');
     if (role === 'apoio_eventos') {
       setSelectedStudentId(null);
       setDrawerOpenNewRecord(false);
       setQuickModalOpen(false);
-      if (activeView === 'kanban' || activeView === 'radar') {
+      if (activeView !== 'dashboard') {
         setActiveView('dashboard');
       }
     }
     showToast(`Visão alterada para: ${ROLE_LABELS[role]}`);
   };
 
-  const handleSignIn = async () => {
-    setAuthLoading(true);
-    try {
-      await signInWithGoogleStaff();
-      showToast('Sessão Google conectada com sincronização Firestore ativa.');
-    } catch {
-      showToast('Não foi possível concluir o login Google neste navegador.');
-    } finally {
-      setAuthLoading(false);
-    }
-  };
-
-  const handleSignOut = async () => {
-    await signOutStaff();
-    showToast('Sessão Google encerrada.');
-  };
+  const handleSignIn = () => showToast('Ambiente demonstrativo: login e sincronização indisponíveis.');
+  const handleSignOut = () => {};
 
   const handleCreateTimelineRecord = (input: Omit<TimelineRecord, 'id'>) => {
     const newId = `tl_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -263,9 +150,7 @@ function AppShell() {
       timelineRecords: [created, ...prev.timelineRecords],
     }));
 
-    if (student && authUser) {
-      void persistTimelineRecord(student, created).catch(() => {});
-    }
+
 
     appendAudit(
       'NOVO_REGISTRO_TIMELINE',
@@ -308,9 +193,7 @@ function AppShell() {
       return { ...prev, milestones: nextMilestones };
     });
 
-    if (targetStudent && updatedMilestone && authUser) {
-      void persistMilestoneUpdate(targetStudent, updatedMilestone).catch(() => {});
-    }
+
 
     appendAudit(
       'ATUALIZACAO_PROJETO',
@@ -331,8 +214,7 @@ function AppShell() {
           updatedPlan = {
             ...p,
             status,
-            attendanceRate:
-              status === 'nao_frequenta' ? 20 : status === 'concluido' ? 100 : 88,
+            attendanceRate: p.attendanceRate,
           };
           targetStudent = prev.students.find((s) => s.id === p.studentId);
           return updatedPlan;
@@ -342,9 +224,7 @@ function AppShell() {
       return { ...prev, supportPlans: nextPlans };
     });
 
-    if (targetStudent && updatedPlan && authUser) {
-      void persistSupportUpdate(targetStudent, updatedPlan).catch(() => {});
-    }
+
 
     appendAudit(
       'ATUALIZACAO_APOIO',
@@ -363,7 +243,7 @@ function AppShell() {
       classCode: student.classCode,
       subject,
       status: 'convocado' as SupportStatus,
-      attendanceRate: 85,
+      attendanceRate: 0,
       hasPei: student.hasPei,
     };
 
@@ -372,9 +252,7 @@ function AppShell() {
       supportPlans: [newPlan, ...prev.supportPlans],
     }));
 
-    if (authUser) {
-      void persistSupportUpdate(student, newPlan).catch(() => {});
-    }
+
 
     appendAudit(
       'CONVOCACAO_APOIO',
@@ -444,6 +322,7 @@ function AppShell() {
           </div>
         </header>
 
+        <div className="bg-amber-50 text-amber-900 px-6 py-2 text-xs border-b border-amber-200">V2 • Demonstração com dados fictícios. Alterações somente nesta sessão; não use dados reais. Sincronização desativada.</div>
         {/* Inline Feedback Banner */}
         {toastMessage && (
           <div
@@ -513,7 +392,10 @@ function AppShell() {
             />
           )}
 
-          {activeView === 'governance' && (
+          {activeView === 'workspace' && activeRole !== 'apoio_eventos' && (
+            <WorkspaceV2 students={dataset.students} role={activeRole} entries={workspaceEntries} onChange={setWorkspaceEntries} />
+          )}
+          {activeView === 'governance' && activeRole === 'coordenacao' && (
             <GovernanceEtlView
               dataset={dataset}
               activeRole={activeRole}

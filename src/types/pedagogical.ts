@@ -171,4 +171,4 @@ export interface HubDataset {
   etlAnomalies: EtlAnomaly[];
 }
 
-export type ActiveView = 'dashboard' | 'kanban' | 'radar' | 'governance';
+export type ActiveView = 'dashboard' | 'kanban' | 'radar' | 'governance' | 'workspace';
