@@ -37,7 +37,7 @@ import {
   validateTimelineInput,
   VISIBILITY_LABELS,
 } from '../lib/pedagogicalLogic';
-import { REFERENCE_TODAY } from '../data/seed2026';
+const REFERENCE_TODAY = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 
 interface StudentDrawer360Props {
   student: Student | null;
@@ -775,7 +775,7 @@ export const StudentDrawer360: React.FC<StudentDrawer360Props> = ({
                         <div>
                           <p className="text-sm font-semibold text-slate-900">{plan.subject}</p>
                           <p className="text-xs text-slate-500 font-mono tabular-nums">
-                            Frequência observada: {plan.attendanceRate}%
+                            Frequência de exemplo: {plan.attendanceRate}% (use Sessões e frequência no V2)
                           </p>
                         </div>
 
@@ -896,7 +896,7 @@ export const StudentDrawer360: React.FC<StudentDrawer360Props> = ({
                   Histórico Legado (Google Docs migrados de 2025/2026)
                 </h3>
                 <p className="mt-1 text-xs text-slate-500">
-                  Atalhos preservados da migração dos 426 documentos originais. Todos os novos
+                  Atalhos fictícios que simulam os documentos legados. Todos os novos
                   atendimentos devem ser registrados na aba Linha do Tempo.
                 </p>
               </div>

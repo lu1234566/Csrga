@@ -6,7 +6,6 @@ import {
   normalizeLegacyTerm,
   ROLE_LABELS,
 } from '../lib/pedagogicalLogic';
-import { PYTHON_ETL_SCRIPT, SUPABASE_SQL_SCHEMA } from '../data/seed2026';
 
 interface GovernanceEtlViewProps {
   dataset: HubDataset;
@@ -41,17 +40,7 @@ const RBAC_MATRIX: {
   },
 ];
 
-function triggerTextDownload(filename: string, content: string) {
-  const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = filename;
-  document.body.appendChild(anchor);
-  anchor.click();
-  document.body.removeChild(anchor);
-  URL.revokeObjectURL(url);
-}
+
 
 export const GovernanceEtlView: React.FC<GovernanceEtlViewProps> = ({
   dataset,
@@ -251,7 +240,7 @@ export const GovernanceEtlView: React.FC<GovernanceEtlViewProps> = ({
               <p className="mt-1.5 text-2xl font-semibold font-mono tabular-nums text-emerald-700">
                 {dataset.etlAnomalies.length}
               </p>
-              <p className="mt-1 text-xs text-slate-500">Relatório pré-migração validado</p>
+              <p className="mt-1 text-xs text-slate-500">Exemplo de conferência (não validado)</p>
             </div>
           </section>
 
@@ -260,29 +249,14 @@ export const GovernanceEtlView: React.FC<GovernanceEtlViewProps> = ({
             <div className="p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 <h2 className="text-sm font-semibold text-slate-900">
-                  Relatório de Conferência e Saneamento das 3 Planilhas 2026
+                  Exemplo de conferência e saneamento — 2026
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
                   Correções automáticas de taxonomia bilíngue, digitação, cabeçalhos e hiperlinks.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => triggerTextDownload('supabase_schema_2026.sql', SUPABASE_SQL_SCHEMA)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  Baixar Schema SQL
-                </button>
-                <button
-                  type="button"
-                  onClick={() => triggerTextDownload('etl_saneamento_2026.py', PYTHON_ETL_SCRIPT)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  Baixar Script Python ETL
-                </button>
+                <p className="text-xs text-slate-600 max-w-xs">Inventário local atualizado: scripts/audit_import.py no repositório. O relatório abaixo é demonstrativo; não representa uma migração validada.</p>
               </div>
             </div>
 
