@@ -10,7 +10,7 @@ import {
   SUPPORT_STATUS_LABELS,
   TIMELINE_CATEGORY_LABELS,
 } from '../lib/pedagogicalLogic';
-import { REFERENCE_TODAY } from '../data/seed2026';
+const REFERENCE_TODAY = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 
 interface RadarReportsViewProps {
   dataset: HubDataset;

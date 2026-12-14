@@ -27,7 +27,8 @@ import {
   getAllowedTimelineCategoriesForRole,
   MILESTONE_STATUS_LABELS,
 } from '../lib/pedagogicalLogic';
-import { NORMALIZED_INTERESTS, REFERENCE_TODAY } from '../data/seed2026';
+import { NORMALIZED_INTERESTS } from '../data/seed2026';
+const REFERENCE_TODAY = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 
 type QuickPreset = 'all' | 'urgent' | 'project_risk' | 'support_risk' | 'pei' | 'dietary';
 
@@ -340,7 +341,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </p>
         </div>
         <span className="text-xs font-mono text-slate-500 tabular-nums">
-          426 Docs legados integrados
+          426 links demonstrativos
         </span>
       </div>
 
