@@ -2,6 +2,7 @@ import React, { useCallback, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { WorkspaceV2, type WorkspaceEntry } from './components/WorkspaceV2';
 import { readPrivateBase } from './lib/privateImport';
+import { hasPrivateVault, writePrivateVault, openPrivateVault, removePrivateVault } from './lib/privateVault';
 import { Menu, Plus } from 'lucide-react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Sidebar } from './components/Sidebar';
@@ -69,6 +70,13 @@ function AppShell() {
   const authLoading = false;
   const isPrivate = dataset.sourceMode === 'local';
   const [workspaceEntries, setWorkspaceEntries] = useState<WorkspaceEntry[]>([]);
+  const [vaultExists,setVaultExists] = useState(hasPrivateVault);
+  const [vaultPassword,setVaultPassword] = useState('');
+  const [vaultConfirmation,setVaultConfirmation] = useState('');
+  const [pendingFile,setPendingFile] = useState<File|null>(null);
+  const [vaultBusy,setVaultBusy] = useState(false);
+  const [vaultError,setVaultError] = useState('');
+  const [sessionPassword,setSessionPassword] = useState('');
 
   const sidebarCounts = React.useMemo(() => {
     const kpis = computeKpis(dataset, 'ALL', activeRole, TODAY);
@@ -90,7 +98,7 @@ function AppShell() {
     }, 3200);
   }, []);
 
-  // Private local import is memory-only. Never send student data to the cloud or to a role simulator.
+  // Private base is encrypted at rest locally and decrypted only for the active session. Never send student data to the cloud or a role simulator.
   const currentUserName = isPrivate ? 'Sessão local (sem autenticação)' :
     (activeRole === 'coordenacao'
       ? 'Coord. Patrícia Duarte'
@@ -140,16 +148,42 @@ function AppShell() {
   };
 
   const handleSignIn = () => showToast('Sessão local: login e sincronização indisponíveis.');
-  const handlePrivateImport = async (file: File) => {
+  const activatePrivate = (imported:HubDataset, entries:WorkspaceEntry[], password:string) => {
+    setDataset(imported); setActiveRole('coordenacao'); setActiveView('dashboard'); setClassFilter('ALL'); setSelectedStudentId(null); setQuickModalOpen(false); setReportStudentId(null); setWorkspaceEntries(entries);
+    setSessionPassword(password); setVaultPassword(''); setVaultConfirmation(''); setPendingFile(null); setVaultError('');
+  };
+  const handlePrivateImport = async () => {
+    if(!pendingFile||vaultBusy)return;
+    if(vaultPassword.length<12||vaultPassword!==vaultConfirmation){setVaultError('Use uma senha de pelo menos 12 caracteres e confirme-a.');return;}
+    setVaultBusy(true);setVaultError('');
     try {
-      const imported = await readPrivateBase(file);
-      setDataset(imported); setActiveRole('coordenacao'); setActiveView('dashboard'); setClassFilter('ALL'); setSelectedStudentId(null); setQuickModalOpen(false); setReportStudentId(null); setWorkspaceEntries([]);
-      showToast(`${imported.students.length} cadastros nominais carregados localmente.`);
-    } catch (e) { showToast(e instanceof Error ? e.message : 'Falha ao ler a base privada.'); }
+      if(hasPrivateVault())throw new Error('Já existe uma base salva. Desbloqueie-a ou remova-a antes de importar outra.');
+      const imported=await readPrivateBase(pendingFile);
+      await writePrivateVault({dataset:imported,entries:[]},vaultPassword);
+      setVaultExists(true);activatePrivate(imported,[],vaultPassword);
+      showToast(`${imported.students.length} cadastros reais carregados e base cifrada salva neste navegador.`);
+    } catch(e){setVaultError(e instanceof Error?e.message:'Falha ao salvar a base.');}finally{setVaultBusy(false);}
+  };
+  const unlockPrivate = async () => {
+    if(vaultBusy)return;
+    setVaultBusy(true);setVaultError('');
+    try { const snapshot=await openPrivateVault(vaultPassword);activatePrivate(snapshot.dataset,snapshot.entries,vaultPassword);showToast('Base real desbloqueada.');}
+    catch(e){setVaultError(e instanceof Error?e.message:'Falha ao abrir o cofre.');}finally{setVaultBusy(false);}
+  };
+  const savePrivate = async () => {
+    if(!isPrivate||vaultBusy||!sessionPassword)return;
+    setVaultBusy(true);setVaultError('');
+    try { await writePrivateVault({dataset,entries:workspaceEntries},sessionPassword);showToast('Base e registros salvos no cofre local.');}
+    catch(e){setVaultError(e instanceof Error?e.message:'Falha ao salvar.');}finally{setVaultBusy(false);}
   };
   const clearPrivateBase = () => {
-    if (!window.confirm('Encerrar sessão local? Os registros novos desta sessão serão perdidos.')) return;
-    setDataset(generateSeedDataset2026()); setWorkspaceEntries([]); setSelectedStudentId(null); setQuickModalOpen(false); setReportStudentId(null); setActiveView('dashboard'); setClassFilter('ALL');
+    if (!window.confirm('Bloquear a base local? Alterações desde o último salvamento serão perdidas.')) return;
+    setDataset(generateSeedDataset2026()); setWorkspaceEntries([]); setSelectedStudentId(null); setQuickModalOpen(false); setReportStudentId(null); setActiveView('dashboard'); setClassFilter('ALL');setSessionPassword('');setVaultPassword('');setVaultConfirmation('');setVaultError('');
+  };
+  const deletePrivate = () => {
+    if(!window.confirm('Remover a cópia local cifrada e todos os registros nela salvos? Mantenha seu arquivo original.'))return;
+    try{removePrivateVault();setVaultExists(false);setVaultPassword('');setVaultConfirmation('');setVaultError('');setPendingFile(null);}
+    catch(e){setVaultError('Não foi possível remover o cofre local.');}
   };
   const handleSignOut = () => {};
 
@@ -336,10 +370,20 @@ function AppShell() {
           </div>
         </header>
 
-        <div className="bg-amber-50 text-amber-900 px-6 py-3 text-xs border-b border-amber-200 flex flex-wrap items-center gap-3">
-          <span className="flex-1">{isPrivate ? 'Base real em sessão local privada • Sem autenticação institucional, sincronização ou salvamento após recarregar. Não compartilhe a tela nem a base.' : 'Demonstração • Dados fictícios. Importe a base privada somente em navegador autorizado; não envie o arquivo ao chat do AI Studio.'}</span>
-          {isPrivate ? <button type="button" className="rounded border border-amber-500 px-3 py-1.5" onClick={clearPrivateBase}>Encerrar sessão local</button> : <label className="rounded bg-blue-700 text-white px-3 py-2 cursor-pointer font-medium">Importar base real (JSON)<input aria-label="Importar base real" className="sr-only" type="file" accept=".json,application/json" onChange={e=>{const file=e.target.files?.[0];if(file)void handlePrivateImport(file);e.target.value='';}}/></label>}
-        </div>
+        <section className="bg-amber-50 text-amber-900 px-6 py-3 text-xs border-b border-amber-200 space-y-3">
+          <div className="flex flex-wrap items-center gap-3"><span className="flex-1">{isPrivate?'Base real desbloqueada • Cofre local neste navegador. Salve as alterações antes de fechar. Sem sincronização ou autenticação institucional.':vaultExists?'Base real salva neste navegador. Digite a senha para abrir os dados.':'Demonstração • Importe a base real uma única vez em navegador autorizado.'}</span>
+          {isPrivate&&<><button type="button" disabled={vaultBusy} className="rounded bg-blue-700 text-white px-3 py-2" onClick={()=>void savePrivate()}>Salvar alterações</button><button type="button" disabled={vaultBusy} className="rounded border border-amber-500 px-3 py-2" onClick={clearPrivateBase}>Bloquear base</button></>}
+          </div>
+          {!isPrivate&&<form onSubmit={e=>{e.preventDefault();void(vaultExists?unlockPrivate():handlePrivateImport());}} className="flex flex-wrap items-end gap-2">
+            {!vaultExists&&<label className="flex flex-col gap-1">Base real (JSON)<input type="file" accept=".json,application/json" required onChange={e=>setPendingFile(e.target.files?.[0]??null)} className="max-w-xs"/></label>}
+            <label className="flex flex-col gap-1">Senha do cofre<input type="password" required minLength={vaultExists?1:12} autoComplete={vaultExists?'current-password':'new-password'} value={vaultPassword} onChange={e=>setVaultPassword(e.target.value)} className="rounded border px-2 py-2 bg-white"/></label>
+            {!vaultExists&&<label className="flex flex-col gap-1">Confirmar senha<input type="password" required minLength={12} autoComplete="new-password" value={vaultConfirmation} onChange={e=>setVaultConfirmation(e.target.value)} className="rounded border px-2 py-2 bg-white"/></label>}
+            <button type="submit" disabled={vaultBusy} className="rounded bg-blue-700 text-white px-3 py-2 font-medium disabled:opacity-50">{vaultBusy?'Processando...':vaultExists?'Desbloquear base real':'Importar e salvar base real'}</button>
+            {vaultExists&&<button type="button" disabled={vaultBusy} className="underline px-2 py-2" onClick={deletePrivate}>Remover cópia local</button>}
+          </form>}
+          {vaultError&&<p role="alert" className="text-red-800">{vaultError}</p>}
+          {!isPrivate&&<p>Use senha forte e guarde-a em local seguro. O cofre não é sincronizado; limpar os dados do site pode apagá-lo. Não envie o JSON ao chat do AI Studio.</p>}
+        </section>
         {/* Inline Feedback Banner */}
         {toastMessage && (
           <div
