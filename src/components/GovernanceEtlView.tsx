@@ -215,23 +215,23 @@ export const GovernanceEtlView: React.FC<GovernanceEtlViewProps> = ({
         <div className="space-y-6">
           <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 bg-white border border-slate-200 rounded-xl divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
             <div className="p-5">
-              <p className="text-xs font-medium text-slate-500">Estudantes Migrados</p>
+              <p className="text-xs font-medium text-slate-500">Cadastros nominais</p>
               <p className="mt-1.5 text-2xl font-semibold font-mono tabular-nums text-slate-900">
-                93
+                {dataset.students.length}
               </p>
-              <p className="mt-1 text-xs text-slate-500">1MIN1: 26 · 2MIN: 44 · 3MIN1: 23</p>
+              <p className="mt-1 text-xs text-slate-500">{dataset.classes.map(c=>`${c.code}: ${c.studentCount}`).join(' · ')}</p>
             </div>
             <div className="p-5">
               <p className="text-xs font-medium text-slate-500">Chaves RA via mailto:</p>
               <p className="mt-1.5 text-2xl font-semibold font-mono tabular-nums text-slate-900">
-                92 / 93
+                {dataset.students.filter(s=>s.hasMailtoInSource).length} / {dataset.students.length}
               </p>
-              <p className="mt-1 text-xs text-slate-500">1 matrícula regularizada manualmente</p>
+              <p className="mt-1 text-xs text-slate-500">RA ausente exige conferência</p>
             </div>
             <div className="p-5">
               <p className="text-xs font-medium text-slate-500">Google Docs Mapeados</p>
               <p className="mt-1.5 text-2xl font-semibold font-mono tabular-nums text-slate-900">
-                426
+                {dataset.sourceInfo?.documentLinks ?? dataset.legacyLinks.length}
               </p>
               <p className="mt-1 text-xs text-slate-500">104 (1MIN1) · 205 (2MIN) · 117 (3MIN1)</p>
             </div>
@@ -240,10 +240,11 @@ export const GovernanceEtlView: React.FC<GovernanceEtlViewProps> = ({
               <p className="mt-1.5 text-2xl font-semibold font-mono tabular-nums text-emerald-700">
                 {dataset.etlAnomalies.length}
               </p>
-              <p className="mt-1 text-xs text-slate-500">Exemplo de conferência (não validado)</p>
+              <p className="mt-1 text-xs text-slate-500">{dataset.sourceMode === 'local' ? 'Pendências reais de revisão' : 'Exemplo de conferência (não validado)'}</p>
             </div>
           </section>
 
+          {dataset.sourceMode === 'local' && <section className="bg-white border rounded-xl p-4 space-y-3"><h3 className="font-semibold">Linhas de origem sem identificação</h3><p className="text-xs text-slate-500">Não atribuídas a estudantes até revisão manual.</p>{(dataset.sourceRows??[]).filter(r=>!r.studentId).map(r=><div key={r.sheet+r.row} className="border rounded p-3 text-sm"><strong>{r.sheet} — linha {r.row}</strong>{r.fields.map(f=><p key={f.cell} className="whitespace-pre-wrap break-words">{f.label}: {f.value||'Sem texto'} {f.link?'(link preservado)':''}</p>)}</div>)}</section>}
           {/* Anomaly Conference Table */}
           <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
             <div className="p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">

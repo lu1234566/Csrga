@@ -37,7 +37,7 @@ export function frequency(entries: WorkspaceEntry[], referralId:string) {
 }
 export function permitted(moduleId:string, role:StaffRole) {return MODULES.some(m=>m.id===moduleId && m.roles.includes(role));}
 const inputClass='w-full rounded-lg border border-slate-300 bg-white p-2 text-sm';
-export function WorkspaceV2({students,role,entries,onChange}:{students:Student[];role:StaffRole;entries:WorkspaceEntry[];onChange:React.Dispatch<React.SetStateAction<WorkspaceEntry[]>>}) {
+export function WorkspaceV2({privateMode=false,students,role,entries,onChange}:{privateMode?:boolean;students:Student[];role:StaffRole;entries:WorkspaceEntry[];onChange:React.Dispatch<React.SetStateAction<WorkspaceEntry[]>>}) {
   const allowed=MODULES.filter(m=>m.roles.includes(role));
   const [selected,setSelected]=useState('task');
   const module=allowed.find(m=>m.id===selected) ?? allowed[0];
@@ -66,7 +66,7 @@ export function WorkspaceV2({students,role,entries,onChange}:{students:Student[]
     }
     if(module.id==='resource'){try{if(new URL(draft.values.url).protocol!=='https:')throw Error();}catch{setError('Informe uma URL HTTPS válida.');return;}}
     const next={...draft,title:draft.title.trim(),updatedAt:new Date().toISOString()};
-    onChange(prev=>[...prev.filter(e=>e.id!==next.id),next]);setDraft(null);setNotice('Registro demonstrativo salvo nesta sessão.');
+    onChange(prev=>[...prev.filter(e=>e.id!==next.id),next]);setDraft(null);setNotice('Registro salvo somente nesta sessão.');
   }
   const promotion=(student:Student)=>{
     if(role!=='coordenacao')return;
@@ -83,7 +83,7 @@ export function WorkspaceV2({students,role,entries,onChange}:{students:Student[]
     const url=URL.createObjectURL(new Blob(['\uFEFF'+rows.map(r=>r.map(cell).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='demo-'+module.id+'-'+year+'.csv';a.click();URL.revokeObjectURL(url);
   }
   return <section className="space-y-5">
-    <header><h1 className="text-2xl font-bold">Gestão pedagógica V2</h1><p className="text-sm text-slate-600">Ambiente fictício, independente da base legada. Não insira dados reais. Alterações se perdem ao recarregar.</p></header>
+    <header><h1 className="text-2xl font-bold">Gestão pedagógica V2</h1><p className="text-sm text-slate-600">{privateMode ? 'Sessão local com os nomes reais. Novos registros não sincronizam e se perdem ao recarregar.' : 'Ambiente fictício, independente da base legada. Não insira dados reais. Alterações se perdem ao recarregar.'}</p></header>
     <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">{[['Ano',year],['Registros acessíveis',all.filter(e=>e.year===year).length],['Prazos vencidos',late]].map(([label,value])=><div key={label} className="rounded-xl border bg-white p-4"><div className="text-xs text-slate-500">{label}</div><strong className="text-xl">{value}</strong></div>)}</div>
     <div className="grid lg:grid-cols-[230px_1fr] gap-4">
       <nav className="rounded-xl border bg-white p-3 space-y-4" aria-label="Módulos V2">{Array.from(new Set(allowed.map(m=>m.group))).map(group=><div key={group}><div className="text-xs font-semibold text-slate-500 mb-2">{group}</div>{allowed.filter(m=>m.group===group).map(m=><button key={m.id} type="button" className={'block w-full text-left rounded p-2 text-sm '+(module.id===m.id?'bg-blue-100 text-blue-900':'hover:bg-slate-100')} onClick={()=>{setSelected(m.id);setDraft(null);setError('');setNotice('');}}>{m.title}</button>)}</div>)}</nav>
@@ -101,7 +101,7 @@ export function WorkspaceV2({students,role,entries,onChange}:{students:Student[]
           {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}<div className="flex gap-3"><button type="submit" className="rounded bg-blue-700 text-white px-4 py-2 text-sm">Salvar</button><button type="button" className="text-sm" onClick={()=>{setDraft(null);setError('');}}>Cancelar</button></div>
         </form>}
         <div className="flex gap-3 flex-wrap">{['enrollment','club','olympiad','project'].includes(module.id)&&<button className="text-sm text-blue-700 underline" onClick={exportCsv}>Exportar resumo CSV</button>}<span className="text-sm text-slate-500">{visible.length} registros</span></div>
-        {!visible.length&&<p className="text-sm p-5 bg-slate-50 rounded">Nenhum registro neste filtro. Crie um registro demonstrativo para experimentar o fluxo.</p>}
+        {!visible.length&&<p className="text-sm p-5 bg-slate-50 rounded">Nenhum registro neste filtro. Crie um registro para experimentar o fluxo.</p>}
         {visible.map(e=><article key={e.id} className="border rounded-lg p-3 space-y-2"><div className="flex justify-between gap-2"><div><strong>{e.title}</strong><p className="text-xs text-slate-500">{students.find(s=>s.id===e.studentId)?.fullName} · {e.status} · {e.year}</p></div><button className="text-blue-700 text-sm" onClick={()=>{setDraft({...e,values:{...e.values}});setError('');}}>Editar</button></div><dl className="grid sm:grid-cols-2 gap-2">{module.fields.filter(f=>e.values[f.key]).map(f=><div key={f.key}><dt className="text-xs text-slate-500">{f.label}</dt><dd className="text-sm whitespace-pre-wrap break-words">{e.values[f.key]}</dd></div>)}</dl>{module.id==='support'&&(()=>{const a=frequency(entries,e.id);return <p className="text-sm font-medium">Frequência: {a.rate===null?'Sem sessões':a.rate+'% ('+a.present+'/'+a.total+')'}</p>;})()}<div className="text-xs text-slate-400 break-all">ID: {e.id}</div></article>)}
       </div>
     </div>

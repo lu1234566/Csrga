@@ -48,6 +48,7 @@ const AVATAR_TONES: Record<ClassCode, string> = {
   '2MIN1': 'bg-indigo-50 text-indigo-800 border-indigo-200/80',
   '2MIN2': 'bg-slate-100 text-slate-800 border-slate-200',
   '3MIN1': 'bg-blue-50 text-blue-900 border-blue-200/80',
+  'SEM_TURMA': 'bg-amber-50 text-amber-900 border-amber-200',
 };
 
 function getInitials(name: string): string {
@@ -341,10 +342,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </p>
         </div>
         <span className="text-xs font-mono text-slate-500 tabular-nums">
-          426 links demonstrativos
+          {dataset.sourceInfo ? `${dataset.sourceInfo.documentLinks} links de origem (${dataset.legacyLinks.length} associados)` : `${dataset.legacyLinks.length} links demonstrativos`}
         </span>
       </div>
 
+      {dataset.sourceMode === 'local' && <p className="text-xs text-slate-600 rounded bg-blue-50 p-3">Dados das planilhas de 2026. A ficha Origem contém os textos originais. Indicadores de risco, presença e prazos contam apenas registros estruturados nesta sessão; zero não significa ausência de pendências.</p>}
       {/* KPI Strip — Clean Single-Elevation Interactive Summary */}
       <section
         aria-label="Indicadores pedagógicos"
@@ -357,13 +359,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             quickPreset === 'all' ? 'bg-slate-50/70' : 'hover:bg-slate-50'
           }`}
         >
-          <p className="text-xs font-medium text-slate-500">Base ativa de estudantes</p>
+          <p className="text-xs font-medium text-slate-500">{dataset.sourceMode === 'local' ? 'Cadastros nominais' : 'Base ativa de estudantes'}</p>
           <p className="mt-2 text-3xl font-semibold font-mono tabular-nums text-slate-900">
             {kpis.totalStudents}
           </p>
           <p className="mt-1.5 text-xs text-slate-500 truncate">
             {classFilter === 'ALL'
-              ? '4 turmas · 1MIN1, 2MIN1, 2MIN2, 3MIN1'
+              ? dataset.sourceMode === 'local' ? '4 turmas · 2 cadastros sem turma' : '4 turmas · 1MIN1, 2MIN1, 2MIN2, 3MIN1'
               : `Turma selecionada: ${classFilter}`}
           </p>
         </button>
@@ -472,7 +474,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                {cls.code} ({cls.studentCount})
+                {cls.code === 'SEM_TURMA' ? 'Sem turma definida' : cls.code} ({cls.studentCount})
               </button>
             ))}
           </div>
@@ -505,7 +507,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 className="w-full px-2.5 py-2 text-xs font-medium bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
               >
                 <option value="ALL">Todas as áreas</option>
-                {NORMALIZED_INTERESTS.map((interest) => (
+                {(dataset.sourceMode === 'local' ? Array.from(new Set(dataset.students.flatMap(s=>s.areasOfInterest))).sort((a,b)=>a.localeCompare(b,'pt-BR')) : NORMALIZED_INTERESTS).map((interest) => (
                   <option key={interest} value={interest}>
                     {interest}
                   </option>

@@ -79,6 +79,7 @@ const MENTORS: Record<ClassCode, string> = {
   '2MIN1': 'Prof. Marcelo Tavares',
   '2MIN2': 'Profa. Renata Figueiredo',
   '3MIN1': 'Prof. Henrique Bastos',
+  'SEM_TURMA': 'Não informado',
 };
 
 const SUPERVISORS = [

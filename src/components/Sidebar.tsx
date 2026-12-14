@@ -24,6 +24,7 @@ interface SidebarProps {
   activeRole: StaffRole;
   onChangeRole: (role: StaffRole) => void;
   counts: SidebarCounts;
+  privateMode?: boolean;
   authUser: User | null;
   authLoading: boolean;
   onSignIn: () => void;
@@ -58,6 +59,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   activeRole,
   onChangeRole,
   counts,
+  privateMode = false,
   authUser,
   authLoading,
   onSignIn,
@@ -177,10 +179,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
             htmlFor="role-switcher"
             className="block text-xs font-semibold text-slate-700 mb-1.5"
           >
-            Simulação de perfil (não é autenticação)
+            {privateMode ? 'Sessão local privada (sem autenticação)' : 'Simulação de perfil (não é autenticação)'}
           </label>
           <select
             id="role-switcher"
+            disabled={privateMode}
             value={activeRole}
             onChange={(e) => onChangeRole(e.target.value as StaffRole)}
             className="w-full px-2.5 py-2 text-xs font-medium text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent"
@@ -192,7 +195,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             ))}
           </select>
           <p className="mt-1.5 text-[11px] text-slate-500 leading-snug">
-            {ROLE_SUMMARIES[activeRole]}
+            {privateMode ? 'Visão de conferência; não representa permissões institucionais.' : ROLE_SUMMARIES[activeRole]}
           </p>
         </div>
 

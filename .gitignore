@@ -13,3 +13,6 @@ coverage/
 /private-import/
 /import-output/
 .env.local
+
+# Base privada de importação (nunca versionar)
+Mentoria360_base_privada*.json

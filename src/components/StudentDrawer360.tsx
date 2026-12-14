@@ -55,7 +55,7 @@ interface StudentDrawer360Props {
   onOpenFamilyReport: (studentId: string) => void;
 }
 
-type DrawerTab = 'timeline' | 'academic' | 'supports' | 'legacy';
+type DrawerTab = 'timeline' | 'academic' | 'supports' | 'legacy' | 'source';
 
 const DRAWER_TEMPLATES: {
   label: string;
@@ -126,7 +126,7 @@ export const StudentDrawer360: React.FC<StudentDrawer360Props> = ({
 
   useEffect(() => {
     if (!student) return;
-    setActiveTab('timeline');
+    setActiveTab(dataset.sourceMode === 'local' && !openNewRecordInitially ? 'source' : 'timeline');
     setShowNewForm(openNewRecordInitially && allowedCategories.length > 0);
     setPeiRevealed(false);
     setFormErrors({});
@@ -334,8 +334,8 @@ export const StudentDrawer360: React.FC<StudentDrawer360Props> = ({
               <p className="font-semibold text-slate-900 truncate mt-0.5">
                 {studentSupports.length > 0
                   ? `${studentSupports.length} apoio(s)`
-                  : 'Sem apoio'}
-                {canViewPeiFlag(activeRole) && student.hasPei ? ' · PEI Ativo' : ''}
+                  : dataset.sourceMode === 'local' ? 'Sem registro estruturado' : 'Sem apoio'}
+                {canViewPeiFlag(activeRole) && student.hasPei ? dataset.sourceMode === 'local' ? ' · PEI na origem' : ' · PEI Ativo' : ''}
               </p>
             </div>
             <div className="min-w-0 border-l border-slate-200 pl-3">
@@ -383,6 +383,7 @@ export const StudentDrawer360: React.FC<StudentDrawer360Props> = ({
                 { id: 'academic', label: `Jornada Acadêmica (${student.programStage})` },
                 { id: 'supports', label: `Apoios & Atividades (${studentSupports.length})` },
                 { id: 'legacy', label: `Docs Legados (${studentLegacyLinks.length})` },
+                ...(dataset.sourceMode === 'local' ? [{ id: 'source' as const, label: 'Origem (planilha)' }] : []),
               ] as const
             ).map((tab) => (
               <button
@@ -405,6 +406,11 @@ export const StudentDrawer360: React.FC<StudentDrawer360Props> = ({
 
         {/* Scrollable Drawer Body */}
         <div className="flex-1 overflow-y-auto px-6 py-5 bg-slate-50/50 space-y-5">
+          {activeTab === 'source' && dataset.sourceMode === 'local' && <section className="bg-white border rounded-xl p-4 space-y-3">
+            <h3 className="font-semibold text-sm">Registros originais da planilha</h3>
+            <p className="text-xs text-slate-500">Valores preservados sem inferir datas, presença, status ou diagnóstico. Campo não preenchido significa não informado. Links disponíveis na aba Docs Legados após associação preliminar.</p>
+            {(dataset.sourceRows??[]).filter(r=>r.studentId===student.id).map(r=><div key={r.sheet+'-'+r.row} className="space-y-3"><p className="text-xs text-slate-500">{r.sheet} · linha {r.row}</p>{r.fields.map(f=><div key={f.cell} className="border-b pb-2"><p className="text-xs font-semibold text-slate-600">{f.label} ({f.cell})</p><p className="text-sm whitespace-pre-wrap break-words">{f.value||'Não informado'}</p>{f.comment&&<p className="text-xs text-slate-600 whitespace-pre-wrap">Comentário: {f.comment.text}</p>}{f.link&&<p className="text-xs text-slate-500">Hiperlink preservado na origem</p>}</div>)}</div>)}
+          </section>}
           {/* TAB 1: TIMELINE */}
           {activeTab === 'timeline' && (
             <div className="space-y-4">
@@ -896,8 +902,7 @@ export const StudentDrawer360: React.FC<StudentDrawer360Props> = ({
                   Histórico Legado (Google Docs migrados de 2025/2026)
                 </h3>
                 <p className="mt-1 text-xs text-slate-500">
-                  Atalhos fictícios que simulam os documentos legados. Todos os novos
-                  atendimentos devem ser registrados na aba Linha do Tempo.
+                  {dataset.sourceMode === 'local' ? 'Links reais encontrados nas planilhas; titularidade e permissões do Drive ainda precisam de validação. Links divergentes ou órfãos estão retidos.' : 'Atalhos fictícios que simulam os documentos legados.'}
                 </p>
               </div>
 
@@ -910,7 +915,7 @@ export const StudentDrawer360: React.FC<StudentDrawer360Props> = ({
                     <div className="min-w-0">
                       <p className="font-medium text-slate-900 truncate">{link.title}</p>
                       <p className="text-slate-500 font-mono tabular-nums mt-0.5">
-                        {link.category} · Migrado em {link.migratedAt}
+                        {link.category} · {dataset.sourceMode === 'local' ? 'Vínculo preliminar' : `Migrado em ${link.migratedAt}`}
                       </p>
                     </div>
                     <a

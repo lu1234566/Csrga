@@ -1,6 +1,7 @@
 import React, { useCallback, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { WorkspaceV2, type WorkspaceEntry } from './components/WorkspaceV2';
+import { readPrivateBase } from './lib/privateImport';
 import { Menu, Plus } from 'lucide-react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Sidebar } from './components/Sidebar';
@@ -66,6 +67,7 @@ function AppShell() {
 
   const authUser: User | null = null;
   const authLoading = false;
+  const isPrivate = dataset.sourceMode === 'local';
   const [workspaceEntries, setWorkspaceEntries] = useState<WorkspaceEntry[]>([]);
 
   const sidebarCounts = React.useMemo(() => {
@@ -88,9 +90,8 @@ function AppShell() {
     }, 3200);
   }, []);
 
-  // V2 is a synthetic, memory-only sandbox. Never mix cloud or cached student data with a role simulator.
-  const currentUserName =
-    
+  // Private local import is memory-only. Never send student data to the cloud or to a role simulator.
+  const currentUserName = isPrivate ? 'Sessão local (sem autenticação)' :
     (activeRole === 'coordenacao'
       ? 'Coord. Patrícia Duarte'
       : activeRole === 'mentor'
@@ -124,6 +125,7 @@ function AppShell() {
   );
 
   const handleChangeRole = (role: StaffRole) => {
+    if (isPrivate) return;
     setActiveRole(role);
     if (role !== 'coordenacao' && activeView === 'governance') setActiveView('dashboard');
     if (role === 'apoio_eventos') {
@@ -137,7 +139,18 @@ function AppShell() {
     showToast(`Visão alterada para: ${ROLE_LABELS[role]}`);
   };
 
-  const handleSignIn = () => showToast('Ambiente demonstrativo: login e sincronização indisponíveis.');
+  const handleSignIn = () => showToast('Sessão local: login e sincronização indisponíveis.');
+  const handlePrivateImport = async (file: File) => {
+    try {
+      const imported = await readPrivateBase(file);
+      setDataset(imported); setActiveRole('coordenacao'); setActiveView('dashboard'); setClassFilter('ALL'); setSelectedStudentId(null); setQuickModalOpen(false); setReportStudentId(null); setWorkspaceEntries([]);
+      showToast(`${imported.students.length} cadastros nominais carregados localmente.`);
+    } catch (e) { showToast(e instanceof Error ? e.message : 'Falha ao ler a base privada.'); }
+  };
+  const clearPrivateBase = () => {
+    if (!window.confirm('Encerrar sessão local? Os registros novos desta sessão serão perdidos.')) return;
+    setDataset(generateSeedDataset2026()); setWorkspaceEntries([]); setSelectedStudentId(null); setQuickModalOpen(false); setReportStudentId(null); setActiveView('dashboard'); setClassFilter('ALL');
+  };
   const handleSignOut = () => {};
 
   const handleCreateTimelineRecord = (input: Omit<TimelineRecord, 'id'>) => {
@@ -277,6 +290,7 @@ function AppShell() {
         activeRole={activeRole}
         onChangeRole={handleChangeRole}
         counts={sidebarCounts}
+        privateMode={isPrivate}
         authUser={authUser}
         authLoading={authLoading}
         onSignIn={handleSignIn}
@@ -322,7 +336,10 @@ function AppShell() {
           </div>
         </header>
 
-        <div className="bg-amber-50 text-amber-900 px-6 py-2 text-xs border-b border-amber-200">V2 • Demonstração com dados fictícios. Alterações somente nesta sessão; não use dados reais. Sincronização desativada.</div>
+        <div className="bg-amber-50 text-amber-900 px-6 py-3 text-xs border-b border-amber-200 flex flex-wrap items-center gap-3">
+          <span className="flex-1">{isPrivate ? 'Base real em sessão local privada • Sem autenticação institucional, sincronização ou salvamento após recarregar. Não compartilhe a tela nem a base.' : 'Demonstração • Dados fictícios. Importe a base privada somente em navegador autorizado; não envie o arquivo ao chat do AI Studio.'}</span>
+          {isPrivate ? <button type="button" className="rounded border border-amber-500 px-3 py-1.5" onClick={clearPrivateBase}>Encerrar sessão local</button> : <label className="rounded bg-blue-700 text-white px-3 py-2 cursor-pointer font-medium">Importar base real (JSON)<input aria-label="Importar base real" className="sr-only" type="file" accept=".json,application/json" onChange={e=>{const file=e.target.files?.[0];if(file)void handlePrivateImport(file);e.target.value='';}}/></label>}
+        </div>
         {/* Inline Feedback Banner */}
         {toastMessage && (
           <div
@@ -393,7 +410,7 @@ function AppShell() {
           )}
 
           {activeView === 'workspace' && activeRole !== 'apoio_eventos' && (
-            <WorkspaceV2 students={dataset.students} role={activeRole} entries={workspaceEntries} onChange={setWorkspaceEntries} />
+            <WorkspaceV2 privateMode={isPrivate} students={dataset.students} role={activeRole} entries={workspaceEntries} onChange={setWorkspaceEntries} />
           )}
           {activeView === 'governance' && activeRole === 'coordenacao' && (
             <GovernanceEtlView

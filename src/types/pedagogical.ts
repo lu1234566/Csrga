@@ -1,4 +1,4 @@
-export type ClassCode = '1MIN1' | '2MIN1' | '2MIN2' | '3MIN1';
+export type ClassCode = '1MIN1' | '2MIN1' | '2MIN2' | '3MIN1' | 'SEM_TURMA';
 export type ProgramStage = 'MYP' | 'DP';
 export type StudentStatus = 'ativo' | 'transferido';
 
@@ -130,7 +130,7 @@ export interface LegacyLink {
     | 'College Meeting'
     | 'CAS'
     | 'Ocorrência'
-    | 'PEI';
+    | 'PEI' | 'Observação' | 'Reunião com coordenação' | 'Outro documento';
   title: string;
   googleDocUrl: string;
   migratedAt: string;
@@ -158,7 +158,14 @@ export interface EtlAnomaly {
   status: 'Saneado' | 'Revisão Manual';
 }
 
+export interface SourceField { cell:string; label:string; value:string; link:string; comment?:{text:string;author:string}; }
+export interface SourceRow { studentId?:string|null; sheet:string; row:number; fields:SourceField[]; }
+export interface SourceInfo { namedRows:number; emailLinks:number; documentLinks:number; distinctDocumentIds:number; unassignedRows:number; files:number; }
 export interface HubDataset {
+  sourceMode?: 'local';
+  sourceRows?: SourceRow[];
+  sourceResources?: SourceRow[];
+  sourceInfo?: SourceInfo;
   classes: ClassInfo[];
   students: Student[];
   milestones: AcademicMilestone[];
