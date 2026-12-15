@@ -4,6 +4,7 @@ import { syntheticPrivateBase } from '../src/lib/syntheticPrivateFixture';
 test('cofre: arquivo sintético, bloqueio no reload e recuperação com a senha', async ({page}) => {
   const password='senha-longa-apenas-para-teste';
   await page.goto('/');
+  await page.getByText('Opções do cofre local',{exact:true}).click();
   await page.getByLabel('Base real (JSON)').setInputFiles({
     name:'sintetico.json', mimeType:'application/json',
     buffer:Buffer.from(JSON.stringify({format:'mentoria360-local-v2',dataset:syntheticPrivateBase()})),
@@ -11,15 +12,20 @@ test('cofre: arquivo sintético, bloqueio no reload e recuperação com a senha'
   await page.getByLabel('Senha do cofre').fill(password);
   await page.getByLabel('Confirmar senha').fill(password);
   await page.getByRole('button',{name:'Importar e salvar base real'}).click();
+  await expect(page.locator('#role-switcher')).toBeDisabled();
+  await page.getByRole('button',{name:'Ver todas as turmas'}).click();
   await expect(page.getByText('Pessoa Fictícia',{exact:true}).first()).toBeVisible();
   await expect(page.locator('#role-switcher')).toBeDisabled();
   await page.reload();
+  await page.getByText("Desbloquear cofre local",{exact:true}).click();
   await expect(page.getByText('Pessoa Fictícia',{exact:true})).toHaveCount(0);
   await page.getByLabel('Senha do cofre').fill('senha-errada');
   await page.getByRole('button',{name:'Desbloquear base real'}).click();
   await expect(page.getByText('Senha incorreta ou arquivo local corrompido.')).toBeVisible();
   await page.getByLabel('Senha do cofre').fill(password);
   await page.getByRole('button',{name:'Desbloquear base real'}).click();
+  await expect(page.locator('#role-switcher')).toBeDisabled();
+  await page.getByRole('button',{name:'Ver todas as turmas'}).click();
   await expect(page.getByText('Pessoa Fictícia',{exact:true}).first()).toBeVisible();
 });
 

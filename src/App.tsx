@@ -10,6 +10,7 @@ import { hasPrivateVault, writePrivateVault, openPrivateVault, removePrivateVaul
 import { Menu, Plus } from 'lucide-react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Sidebar } from './components/Sidebar';
+import { OrientationNotebook } from './components/OrientationNotebook';
 import { DashboardView } from './components/DashboardView';
 import { StudentDrawer360 } from './components/StudentDrawer360';
 import { KanbanView } from './components/KanbanView';
@@ -38,7 +39,7 @@ import type {
 
 
 const VIEW_BREADCRUMBS: Record<ActiveView, string> = {
-  dashboard: 'Painel Geral & Turmas',
+  dashboard: 'Acompanhamento pedagógico',
   kanban: 'Central de Projetos (Kanban)',
   radar: 'Radar Pedagógico & Relatórios',
   governance: 'Governança LGPD & Saneamento ETL',
@@ -59,6 +60,7 @@ function loadInitialDataset(): HubDataset { return generateSeedDataset2026(); }
 
 function AppShell() {
   const [dataset, setDataset] = useState<HubDataset>(() => loadInitialDataset());
+  const [directoryOpen, setDirectoryOpen] = useState(false);
   const [activeView, setActiveView] = useState<ActiveView>('dashboard');
   const [activeRole, setActiveRole] = useState<StaffRole>('coordenacao');
   const [classFilter, setClassFilter] = useState<ClassCode | 'ALL'>('ALL');
@@ -213,7 +215,7 @@ function AppShell() {
     } catch {showToast('Gravação confirmada, mas o recarregamento falhou. Entre novamente para atualizar a tela.');}
   };
   const activatePrivate = (imported:HubDataset, entries:WorkspaceEntry[], password:string) => {
-    setDataset(imported); setActiveRole('coordenacao'); setActiveView('dashboard'); setClassFilter('ALL'); setSelectedStudentId(null); setQuickModalOpen(false); setReportStudentId(null); setWorkspaceEntries(entries);
+    setDirectoryOpen(false); setDataset(imported); setActiveRole('coordenacao'); setActiveView('dashboard'); setClassFilter('ALL'); setSelectedStudentId(null); setQuickModalOpen(false); setReportStudentId(null); setWorkspaceEntries(entries);
     setSavedSnapshot({dataset:imported,entries}); setSessionPassword(password); setVaultPassword(''); setVaultConfirmation(''); setPendingFile(null); setVaultError('');
   };
   const handlePrivateImport = async () => {
@@ -399,10 +401,10 @@ function AppShell() {
   const canCreateRecords = getAllowedTimelineCategoriesForRole(activeRole).length > 0;
 
   return (
-    <div className={`min-h-screen flex bg-slate-50 text-slate-900 ${authUser?'institutional-shell':''}`}>
+    <div className={`mentoria-shell min-h-screen flex text-slate-900 ${authUser?'institutional-shell':''}`}>
       <Sidebar
         activeView={activeView}
-        onSelectView={setActiveView}
+        onSelectView={(view)=>{setDirectoryOpen(false);setActiveView(view);}}
         activeRole={activeRole}
         onChangeRole={handleChangeRole}
         counts={sidebarCounts}
@@ -418,7 +420,7 @@ function AppShell() {
 
       <div className="flex-1 flex flex-col min-w-0">
         {/* Clean Single-Row Top Header */}
-        <header className="h-16 bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-4 sticky top-0 z-30 no-print">
+        <header className="mentoria-top h-16 border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-4 sticky top-0 z-30 no-print">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -444,7 +446,7 @@ function AppShell() {
               <button
                 type="button"
                 onClick={() => setQuickModalOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                className="mentoria-top-action inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white rounded-lg transition-colors whitespace-nowrap shrink-0"
               >
                 <Plus className="w-3.5 h-3.5" />
                 Novo Registro
@@ -453,20 +455,21 @@ function AppShell() {
           </div>
         </header>
 
-        {!authUser && <section className="no-print bg-amber-50 text-amber-900 px-6 py-3 text-xs border-b border-amber-200 space-y-3">
-          <div className="flex flex-wrap items-center gap-3"><span className="flex-1">{isPrivate?'Base real desbloqueada • Cofre local neste navegador. Salve as alterações antes de fechar. Sem sincronização ou autenticação institucional.':vaultExists?'Base real salva neste navegador. Digite a senha para abrir os dados.':'Demonstração • Importe a base real uma única vez em navegador autorizado.'}</span>
+        {!authUser && <section className="vault-shelf no-print px-4 sm:px-6 py-2 text-xs space-y-3">
+          <div className="flex flex-wrap items-center gap-3"><span className="flex-1">{isPrivate?'Base real desbloqueada • Cofre local neste navegador. Salve as alterações antes de fechar. Sem sincronização ou autenticação institucional.':vaultExists?'Base real salva neste navegador. Digite a senha para abrir os dados.':'Demonstração · somente dados fictícios'}</span>
           {isPrivate&&<><button type="button" disabled={vaultBusy||!dirty} className="rounded bg-blue-700 text-white px-3 py-2" onClick={()=>void savePrivate()}>Salvar alterações</button><button type="button" disabled={vaultBusy} className="rounded border border-amber-500 px-3 py-2" onClick={clearPrivateBase}>Bloquear base</button></>}
           </div>
           {dirty&&<p role="status" className="font-semibold">Alterações não salvas</p>}
-          {!isPrivate&&!authLoading&&vaultExists!==null&&<form onSubmit={e=>{e.preventDefault();void(vaultExists?unlockPrivate():handlePrivateImport());}} className="flex flex-wrap items-end gap-2">
+          {!isPrivate&&<details className="vault-controls"><summary>{vaultExists?'Desbloquear cofre local':'Opções do cofre local'}</summary>
+          {!authLoading&&vaultExists!==null&&<form onSubmit={e=>{e.preventDefault();void(vaultExists?unlockPrivate():handlePrivateImport());}} className="flex flex-wrap items-end gap-2">
             {!vaultExists&&<label className="flex flex-col gap-1">Base real (JSON)<input type="file" accept=".json,application/json" required onChange={e=>setPendingFile(e.target.files?.[0]??null)} className="max-w-xs"/></label>}
             <label className="flex flex-col gap-1">Senha do cofre<input type="password" required minLength={vaultExists?1:12} autoComplete={vaultExists?'current-password':'new-password'} value={vaultPassword} onChange={e=>setVaultPassword(e.target.value)} className="rounded border px-2 py-2 bg-white"/></label>
             {!vaultExists&&<label className="flex flex-col gap-1">Confirmar senha<input type="password" required minLength={12} autoComplete="new-password" value={vaultConfirmation} onChange={e=>setVaultConfirmation(e.target.value)} className="rounded border px-2 py-2 bg-white"/></label>}
             <button type="submit" disabled={vaultBusy} className="rounded bg-blue-700 text-white px-3 py-2 font-medium disabled:opacity-50">{vaultBusy?'Processando...':vaultExists?'Desbloquear base real':'Importar e salvar base real'}</button>
             {vaultExists&&<button type="button" disabled={vaultBusy} className="underline px-2 py-2" onClick={()=>void deletePrivate()}>Remover cópia local</button>}
           </form>}
+          <p>Use senha forte e guarde-a em local seguro. O cofre não é sincronizado; limpar os dados do site pode apagá-lo. Não envie o JSON ao chat do AI Studio.</p></details>}
           {vaultError&&<p role="alert" className="text-red-800">{vaultError}</p>}
-          {!isPrivate&&<p>Use senha forte e guarde-a em local seguro. O cofre não é sincronizado; limpar os dados do site pode apagá-lo. Não envie o JSON ao chat do AI Studio.</p>}
         </section>}
         {authUser && <p className="px-6 py-2 text-xs bg-blue-50 no-print">Sessão institucional · cofre e Gestão V2 ficam separados. Sinalizações sensíveis não são incluídas nos indicadores gerais.</p>}
         {/* Inline Feedback Banner */}
@@ -490,7 +493,15 @@ function AppShell() {
         {/* Main Workspace Canvas */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
           {activeView === 'dashboard' && authUser && activeRole==='apoio_eventos' && <InstitutionalExport role={activeRole} students={dataset.students} />}
-          {activeView === 'dashboard' && !(authUser && activeRole==='apoio_eventos') && (
+          {activeView === 'dashboard' && activeRole !== 'apoio_eventos' && !directoryOpen && (
+            <OrientationNotebook key={activeRole+'-'+(authUser?.uid??(isPrivate?'local':'demo'))}
+              dataset={viewDataset} role={activeRole} mode={authUser?'institutional':isPrivate?'local':'demo'}
+              onDirectory={()=>setDirectoryOpen(true)}
+              onOpenStudent={(student,newRecord)=>{setDrawerOpenNewRecord(Boolean(newRecord));setSelectedStudentId(student.id);}} />
+          )}
+          {activeView === 'dashboard' && !(authUser && activeRole==='apoio_eventos') && (activeRole==='apoio_eventos' || directoryOpen) && (
+            <>
+            {activeRole!=='apoio_eventos' && <button type="button" className="notebook-secondary mb-5" onClick={()=>setDirectoryOpen(false)}>← Voltar ao caderno</button>}
             <DashboardView
               dataset={viewDataset}
               activeRole={activeRole}
@@ -507,6 +518,7 @@ function AppShell() {
               onJumpToKanban={() => setActiveView('kanban')}
               onJumpToRadar={() => setActiveView('radar')}
             />
+            </>
           )}
 
           {activeView === 'kanban' && activeRole !== 'apoio_eventos' && (

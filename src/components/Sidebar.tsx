@@ -47,7 +47,7 @@ const NAV_ITEMS: {
   hint: string;
   icon: React.FC<{ className?: string }>;
 }[] = [
-  { id: 'dashboard', label: 'Painel & Turmas', hint: 'Busca e ficha 360°', icon: LayoutGrid },
+  { id: 'dashboard', label: 'Painel & Turmas', hint: 'Caderno e lista de estudantes', icon: LayoutGrid },
   { id: 'kanban', label: 'Central de Projetos', hint: 'PP, CAS e Extended Essay', icon: Kanban },
   { id: 'radar', label: 'Radar & Relatórios', hint: 'Pendências e pauta PDF', icon: Radar },
   { id: 'workspace', label: 'Gestão V2', hint: 'Matrículas, tarefas e módulos', icon: LayoutGrid },
@@ -80,8 +80,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   };
 
   const content = (
-    <div className="flex flex-col h-full bg-[#102741] border-r border-slate-700 w-64 shrink-0">
-      <div className="h-16 px-5 flex items-center justify-between border-b border-slate-200">
+    <div className="flex flex-col h-full bg-[#123732] border-r border-[#27534b] w-64 shrink-0">
+      <div className="h-16 px-5 flex items-center justify-between border-b border-[#a1aca0]/40">
         <div className="flex items-center gap-2.5 min-w-0">
           <img src="/brand/positivo-internacional.jpg" alt="Colégio Positivo Internacional" className="w-10 h-10 rounded-lg object-contain bg-white shrink-0" />
           <span className="text-base font-bold tracking-tight text-white whitespace-nowrap shrink-0">
@@ -118,17 +118,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
               aria-current={isActive ? 'page' : undefined}
               className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 text-left rounded-lg transition-colors duration-75 ${
                 isActive
-                  ? 'bg-blue-50 text-blue-800'
+                  ? 'bg-[#e8ede1] text-[#173c32]'
                   : disabledForEvents
                     ? 'text-slate-300 cursor-not-allowed'
-                    : 'text-slate-100 hover:bg-slate-700 hover:text-white'
+                    : 'text-slate-100 hover:bg-[#25554c] hover:text-white'
               }`}
             >
               <div className="flex items-center gap-3 min-w-0">
                 <Icon
                   className={`w-4 h-4 shrink-0 ${
                     isActive
-                      ? 'text-blue-700'
+                      ? 'text-[#235347]'
                       : disabledForEvents
                         ? 'text-slate-300'
                         : 'text-slate-400'
@@ -138,7 +138,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   <div className="text-sm font-medium leading-tight truncate">{item.label}</div>
                   <div
                     className={`text-[11px] leading-tight mt-0.5 truncate ${
-                      isActive ? 'text-blue-700/80' : 'text-slate-400'
+                      isActive ? 'text-[#315a4d]' : 'text-slate-400'
                     }`}
                   >
                     {item.hint}
@@ -149,7 +149,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <span
                   className={`text-xs font-mono tabular-nums shrink-0 ${
                     isActive
-                      ? 'text-blue-800 font-semibold'
+                      ? 'text-[#173c32] font-semibold'
                       : item.id === 'radar' && count > 0
                         ? 'text-rose-300 font-medium'
                         : item.id === 'kanban' && count > 0
@@ -171,7 +171,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         )}
       </nav>
 
-      <div className="p-4 border-t border-slate-200 space-y-3 bg-slate-50/70">
+      <div className="p-4 border-t border-[#a1aca0]/40 space-y-3 bg-[#e6e9df]">
         <div>
           <label
             htmlFor="role-switcher"
@@ -184,7 +184,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             disabled={privateMode||Boolean(authUser)||authLoading}
             value={activeRole}
             onChange={(e) => onChangeRole(e.target.value as StaffRole)}
-            className="w-full px-2.5 py-2 text-xs font-medium text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent"
+            className="w-full px-2.5 py-2 text-xs font-medium text-slate-900 bg-white border border-[#a1aca0]/40 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent"
           >
             {(Object.keys(ROLE_LABELS) as StaffRole[]).map((roleKey) => (
               <option key={roleKey} value={roleKey}>
@@ -197,7 +197,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </p>
         </div>
 
-        <div className="pt-3 border-t border-slate-200/80">
+        <div className="pt-3 border-t border-[#a1aca0]/40/80">
           {authUser ? (
             <div className="space-y-2">
               <div className="min-w-0">
@@ -209,7 +209,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <button
                 type="button"
                 onClick={onSignOut}
-                className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-lg transition-colors whitespace-nowrap"
+                className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-[#a1aca0]/40 hover:bg-slate-100 rounded-lg transition-colors whitespace-nowrap"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 Sair da conta Google
