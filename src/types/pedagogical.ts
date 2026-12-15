@@ -161,7 +161,7 @@ export interface EtlAnomaly {
 
 export interface SourceField { cell:string; label:string; value:string; link:string; comment?:{text:string;author:string}; }
 export interface SourceRow { studentId?:string|null; sheet:string; row:number; fields:SourceField[]; }
-export interface SourceInfo { namedRows:number; emailLinks:number; documentLinks:number; distinctDocumentIds:number; unassignedRows:number; files:number; }
+export interface SourceInfo { namedRows:number; emailLinks:number; documentLinks:number; distinctDocumentIds:number; unassignedRows:number; files:number; sourcePolicy?:'separated-v1'; }
 export interface HubDataset {
   sourceMode?: 'local';
   sourceRows?: SourceRow[];

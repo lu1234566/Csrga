@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Download, FolderDown } from 'lucide-react';
 import type { HubDataset, StaffRole, Student } from '../types/pedagogical';
 import {
-  buildMeetingReport, canUseStaffReport, reviewableReportRecords, selectBatchStudents,
+  buildMeetingReport, canUseStaffReport, canUseSourceReport, reviewableReportRecords, selectBatchStudents,
   type ReportAudience, type ReportPeriod,
 } from '../lib/meetingReport';
 import { downloadReport, renderMeetingPdf, renderMeetingZip, safeReportFilePart } from '../lib/meetingReportFiles';
@@ -18,7 +18,10 @@ const control = 'rounded border border-slate-300 bg-white px-2.5 py-2 text-sm';
 const button = 'inline-flex items-center justify-center gap-2 rounded-lg bg-[#193c35] px-3 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-45';
 const fold = (value:string)=>value.normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase();
 const classLabel = (code:string)=>code==='SEM_TURMA'?'Sem turma':code;
-const explain = (audience:ReportAudience) => audience==='staff'
+const audienceLabel = (audience:ReportAudience)=>audience==='source'?'integral':audience==='staff'?'interno':'familia';
+const explain = (audience:ReportAudience) => audience==='source'
+  ? 'Integral e confidencial: anexa todos os campos de origem vinculados ao estudante, inclusive os campos sensíveis das planilhas. Não é pauta de família. Itens em revisão não são atribuídos automaticamente.'
+  : audience==='staff'
   ? 'Uso interno: histórico pedagógico e encaminhamentos visíveis. Ocorrências, PEI, alertas de saúde e notas restritas ficam fora.'
   : 'Para família: não inclui PEI, saúde, ocorrências, notas restritas ou registros de mentoria. Revise e escolha os registros gerais que podem sair.';
 
@@ -34,7 +37,9 @@ export function StudentMeetingReports({dataset,role,student,onLogReportExport}:P
   const [error,setError] = useState('');
   const [busy,setBusy] = useState(false);
   const run = useRef<{active:boolean}|null>(null);
-  const safeAudience = canUseStaffReport(role)?audience:'family';
+  const hostname=window.location.hostname;
+  const sourceAllowed=canUseSourceReport(role,dataset,hostname);
+  const safeAudience = !canUseStaffReport(role)||(audience==='source'&&!sourceAllowed)?'family':audience;
   const privateMode = dataset.sourceMode==='local';
   useEffect(()=> {
     return ()=>{ if(run.current) run.current.active=false; };
@@ -43,7 +48,7 @@ export function StudentMeetingReports({dataset,role,student,onLogReportExport}:P
   const badRange = Boolean(period.from&&period.to&&period.from>period.to);
   const periodForPreview = badRange?{ from:'', to:'' }:period;
   const build = (s:Student, approvedFamilyIds:string[] = []) =>
-    buildMeetingReport({dataset,student:s,role,audience:safeAudience,period:periodForPreview,approvedFamilyIds});
+    buildMeetingReport({dataset,student:s,role,audience:safeAudience,period:periodForPreview,approvedFamilyIds,hostname});
 
   const report=build(student,reviewed);
   const records=reviewableReportRecords(dataset,student.id,role).sort((a,b)=>b.occurredAt.localeCompare(a.occurredAt));
@@ -56,6 +61,7 @@ export function StudentMeetingReports({dataset,role,student,onLogReportExport}:P
     if (privateMode&&!window.confirm(batch
       ? `Exportar ${visibleBatch.length} arquivos fora do cofre? Confirme a finalidade e os destinatários autorizados. O ZIP e os PDFs não têm senha.`
       : 'Exportar este PDF fora do cofre? Confirme a finalidade e o destinatário autorizado. O arquivo não terá senha.')) return;
+    if(safeAudience==='source'&&!window.confirm('O relatório integral pode conter dados sensíveis e referências a documentos. Exporte só se o aparelho, a finalidade e todas as pessoas destinatárias forem autorizados. Confirma?')) return;
     const job={active:true}; run.current=job;
     setBusy(true);setError('');setStatus(batch?'Preparando arquivos...':'Preparando PDF...');
     try {
@@ -65,15 +71,15 @@ export function StudentMeetingReports({dataset,role,student,onLogReportExport}:P
           if(job.active)setStatus(`Preparando arquivos: ${done} de ${visibleBatch.length}.`);
         });
         if(!job.active)return;
-        downloadReport(bytes,`mentoria360-${safeAudience==='staff'?'interno':'familia'}-${today}.zip`,'application/zip');
-        onLogReportExport(`Lote de relatórios (${safeAudience==='staff'?'interno':'família'}): ${visibleBatch.length} PDFs`,
+        downloadReport(bytes,`mentoria360-${audienceLabel(safeAudience)}-${today}.zip`,'application/zip');
+        onLogReportExport(`Lote de relatórios (${audienceLabel(safeAudience)}): ${visibleBatch.length} PDFs`,
           batchType==='class'?batchClass:'selecao');
         setStatus(`${visibleBatch.length} PDFs preparados. Extraia o ZIP para abrir as pastas por turma.`);
       } else {
         const bytes=await renderMeetingPdf(report);
         if(!job.active)return;
-        downloadReport(bytes,`mentoria360-${safeAudience==='staff'?'interno':'familia'}-${safeReportFilePart(student.fullName)}-${today}.pdf`,'application/pdf');
-        onLogReportExport(`Relatório individual (${safeAudience==='staff'?'interno':'família'}) preparado`,student.id);
+        downloadReport(bytes,`mentoria360-${audienceLabel(safeAudience)}-${safeReportFilePart(student.fullName)}-${today}.pdf`,'application/pdf');
+        onLogReportExport(`Relatório individual (${audienceLabel(safeAudience)}) preparado`,student.id);
         setStatus('PDF preparado para download.');
       }
     } catch {
@@ -92,6 +98,7 @@ export function StudentMeetingReports({dataset,role,student,onLogReportExport}:P
             <select className={control} value={safeAudience} onChange={e=>{setAudience(e.target.value as ReportAudience);setStatus('');setError('');}}>
               <option value="family">Família · pauta revisada</option>
               {canUseStaffReport(role)&&<option value="staff">Coordenação · uso interno</option>}
+              {sourceAllowed&&<option value="source">Coordenação · integral com as planilhas</option>}
             </select>
           </label>
           <label className="grid gap-1 text-xs font-medium">Histórico a partir de
@@ -102,6 +109,7 @@ export function StudentMeetingReports({dataset,role,student,onLogReportExport}:P
           </label>
         </div>
         <p className="text-xs text-slate-700">{explain(safeAudience)} O período limita o histórico; encaminhamentos selecionados em aberto continuam visíveis.</p>
+        {privateMode&&canUseStaffReport(role)&&!sourceAllowed&&<p className="text-xs text-slate-700">O anexo integral exige o aplicativo local (localhost) e uma base nova com a separação de pendências.</p>}
         {badRange&&<p role="alert" className="text-xs font-semibold text-red-800">O início do período deve ser anterior ou igual ao fim.</p>}
         {safeAudience==='family'&&<details className="rounded border border-slate-200 bg-white p-3 text-xs">
           <summary className="cursor-pointer font-semibold">Revisar registros para a família ({reviewed.length} selecionados)</summary>

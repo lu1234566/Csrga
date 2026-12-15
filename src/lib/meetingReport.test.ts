@@ -53,6 +53,28 @@ describe('relatório de reunião individual',()=>{
     expect(()=>buildMeetingReport({dataset,student,role:'apoio_eventos',audience:'family',period:noRange})).toThrow();
   });
 
+  test('anexo integral fica no cofre localhost e nunca inclui recursos isolados ou de outro aluno',()=>{
+    const {dataset,student}=fixture();
+    dataset.sourceMode='local';
+    dataset.sourceInfo={namedRows:4,emailLinks:0,documentLinks:1,distinctDocumentIds:1,unassignedRows:1,files:1,sourcePolicy:'separated-v1'};
+    dataset.sourceRows=[
+      {studentId:student.id,sheet:'Turma demo',row:2,fields:[{cell:'C2',label:'Campo integral',value:'VALOR DE ORIGEM',
+        link:'https://docs.google.com/document/d/falso/edit?token=ficticio',comment:{text:'COMENTÁRIO SELECIONADO',author:'Autor fictício'}}]},
+      {studentId:dataset.students[1].id,sheet:'Turma demo',row:3,fields:[{cell:'C3',label:'Outro estudante',value:'NUNCA CRUZAR',link:''}]},
+    ];
+    dataset.sourceResources=[{studentId:null,sheet:'Turma demo',row:2,fields:[{cell:'D2',label:'Isolado',value:'QUARENTENA',link:''}]}];
+    const args={dataset,student,role:'coordenacao' as const,audience:'source' as const,period:noRange};
+    expect(()=>buildMeetingReport({...args,hostname:'mentoria-five-tau.vercel.app'})).toThrow();
+    expect(()=>buildMeetingReport({...args,hostname:'127.0.0.1',role:'mentor'})).toThrow();
+    const pdfModel=JSON.stringify(buildMeetingReport({...args,hostname:'127.0.0.1'}));
+    expect(pdfModel).toContain('VALOR DE ORIGEM');
+    expect(pdfModel).toContain('COMENTÁRIO SELECIONADO');
+    expect(pdfModel).not.toContain('NUNCA CRUZAR');
+    expect(pdfModel).not.toContain('QUARENTENA');
+    expect(pdfModel).not.toContain('token=');
+    expect(JSON.stringify(buildMeetingReport({...args,audience:'staff'}))).not.toContain('VALOR DE ORIGEM');
+  });
+
   test('PDF pagina texto longo e ZIP separa por turma sem colisão de nomes',async()=>{
     const {dataset,student}=fixture();
     const other={...dataset.students[1],fullName:student.fullName};

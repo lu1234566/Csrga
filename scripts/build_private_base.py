@@ -50,15 +50,26 @@ def build(inventory, review, inventory_digest, year=2026):
     missing_class = {k[:3] for k in required if k[3] == "missing_class"}
     seen, classes, emails = set(), Counter(), set()
     quarantined = {k[:3] for k, action in approvals.items()
-                   if action == "quarantine" or k[3] == "document_name_mismatch"}
+                   if (action == "quarantine" and k[3] != "missing_mailto")
+                   or k[3] == "document_name_mismatch"}
+    # An absent/invalid email is an attribute issue, not grounds to drop a named student.
+    held_email = {k[:3] for k, action in approvals.items() if action == "quarantine" and k[3] == "missing_mailto"}
     for file in inventory["files"]:
         source = file["source"]
         for sheet in file["sheets"]:
             label = source + " / " + sheet["name"]
             grouped = defaultdict(list)
+            header_review = []
             for cell in sheet["cells"]:
                 if cell["row"] > 1:
                     grouped[cell["row"]].append(cell)
+                elif cell.get("comment") or (source, sheet["name"], cell["cell"]) in quarantined:
+                    field = dict(cell=cell["cell"], label="Cabeçalho", value=text(cell.get("value")), link="")
+                    if cell.get("comment"):
+                        field["comment"] = cell["comment"]
+                    header_review.append(field)
+            if header_review:
+                resources.append(dict(studentId=None, sheet=label, row=1, fields=header_review))
             for number, cells in sorted(grouped.items()):
                 bycol = {c["column"]: c for c in cells}
                 first = bycol.get(1, {})
@@ -77,7 +88,8 @@ def build(inventory, review, inventory_digest, year=2026):
                     if sid in seen:
                         raise ValueError("Linha de origem duplicada.")
                     seen.add(sid)
-                    email_match = MAIL.match(first.get("hyperlink") or "")
+                    email_match = (MAIL.match(first.get("hyperlink") or "")
+                                   if (source, sheet["name"], first["cell"]) not in held_email else None)
                     email = email_match.group(1) if email_match else ""
                     if email and email.casefold() in emails:
                         raise ValueError("E-mail duplicado; revise o inventário antes de importar.")
@@ -98,7 +110,8 @@ def build(inventory, review, inventory_digest, year=2026):
                     href = text(c.get("hyperlink"))
                     is_quarantined = (source, sheet["name"], c["cell"]) in quarantined
                     field = dict(cell=c["cell"], label=text(c.get("header")) or c["cell"],
-                                 value=text(c.get("value")), link=href if doc(href) or MAIL.match(href) else "")
+                                 value=text(c.get("value")), link=href if (doc(href) or MAIL.match(href))
+                                 and (source, sheet["name"], c["cell"]) not in held_email else "")
                     if c.get("comment"):
                         field["comment"] = c["comment"]
                     if not sid or is_quarantined:
@@ -128,7 +141,8 @@ def build(inventory, review, inventory_digest, year=2026):
         ], sourceRows=rows, sourceResources=resources, legacyLinks=links,
         sourceInfo=dict(namedRows=len(students), emailLinks=len(emails), documentLinks=len(links),
                         distinctDocumentIds=len({doc(x["googleDocUrl"]) for x in links}),
-                        unassignedRows=len({(x["sheet"], x["row"]) for x in resources}), files=len(inventory["files"])),
+                        unassignedRows=len({(x["sheet"], x["row"]) for x in resources if x["row"]>1}), files=len(inventory["files"]),
+                        sourcePolicy="separated-v1"),
         milestones=[], supportPlans=[], peiRecords={}, timelineRecords=[], alerts=[], auditLogs=[], etlAnomalies=anomalies))
 
 def main():

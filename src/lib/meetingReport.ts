@@ -5,7 +5,7 @@ import {
 import { formatSchoolDate, getTodayIso } from './schoolDate';
 import type { HubDataset, StaffRole, Student, TimelineRecord } from '../types/pedagogical';
 
-export type ReportAudience = 'family' | 'staff';
+export type ReportAudience = 'family' | 'staff' | 'source';
 export type ReportPeriod = { from: string; to: string };
 export type ReportSection = { title: string; rows: { label: string; detail?: string }[]; empty?: string };
 export interface MeetingReport {
@@ -21,23 +21,43 @@ const within = (d: string, p: ReportPeriod) => Boolean(d) && (!p.from || d.slice
 export const canUseStudentReports = (role: StaffRole) => role !== 'apoio_eventos';
 export const canUseStaffReport = (role: StaffRole) => role === 'coordenacao';
 
+export function canUseSourceReport(role:StaffRole,dataset:HubDataset,hostname:string){
+  return role==='coordenacao' && dataset.sourceMode==='local'
+    && dataset.sourceInfo?.sourcePolicy==='separated-v1'
+    && (hostname==='127.0.0.1'||hostname==='localhost'||hostname==='[::1]');
+}
+
+function sourceLink(value:string) {
+  if(/^mailto:[^\s?]+$/i.test(value)) return value;
+  try {
+    const link=new URL(value);
+    if(link.origin==='https://docs.google.com' && !link.username && !link.password
+      && /^\/document\/(?:u\/\d+\/)?d\/[A-Za-z0-9_-]+(?:\/[^?#]*)?$/.test(link.pathname)){
+      link.search='';link.hash='';return link.toString();
+    }
+  } catch { /* No external lookup. */ }
+  return '';
+}
+
 export function reviewableReportRecords(dataset: HubDataset, studentId: string, role: StaffRole) {
   if (!canUseStudentReports(role)) return [];
   return dataset.timelineRecords.filter(row => row.studentId===studentId && row.visibilityLevel==='geral'
     && row.category!=='incident' && canViewTimelineRecord(row,role));
 }
 
-export function buildMeetingReport({dataset,student,role,audience,period,approvedFamilyIds = [],today = getTodayIso()}:{
-  dataset:HubDataset; student:Student; role:StaffRole; audience:ReportAudience; period:ReportPeriod; approvedFamilyIds?:string[]; today?:string;
+export function buildMeetingReport({dataset,student,role,audience,period,approvedFamilyIds = [],today = getTodayIso(),hostname = ''}:{
+  dataset:HubDataset; student:Student; role:StaffRole; audience:ReportAudience; period:ReportPeriod; approvedFamilyIds?:string[]; today?:string; hostname?:string;
 }): MeetingReport {
-  if (!canUseStudentReports(role) || (audience==='staff' && !canUseStaffReport(role))) {
+  if (!canUseStudentReports(role) || (audience==='staff' && !canUseStaffReport(role))
+      || (audience==='source' && !canUseSourceReport(role,dataset,hostname))) {
     throw new Error('Relatório indisponível neste perfil.');
   }
   const authorizedStudent=dataset.students.find(s=>s.id===student.id);
   if(!authorizedStudent) throw new Error('Estudante indisponível.');
   student=authorizedStudent;
   if (period.from && period.to && period.from>period.to) throw new Error('Período inválido.');
-  const staff=audience==='staff';
+  const source=audience==='source';
+  const staff=audience!=='family';
   const approved = new Set(approvedFamilyIds);
   const allowed = staff
     ? dataset.timelineRecords.filter(r=>r.studentId===student.id && r.category!=='incident'
@@ -86,11 +106,26 @@ export function buildMeetingReport({dataset,student,role,audience,period,approve
     ]},
   ];
 
+  if(source){
+    const rows=(dataset.sourceRows??[]).filter(row=>row.studentId===student.id);
+    const origin:ReportSection = {
+      title:'Origem integral · campos vinculados',
+      empty:'Nenhum campo de planilha vinculado a este estudante.',
+      rows:[
+        {label:'Como ler este anexo',detail:'Os valores são transcritos da origem. Vínculos mostram referências, não conteúdo dos documentos nem autorização de acesso. Campos não atribuídos ou em revisão ficam separados deste relatório.'},
+        ...rows.flatMap(row=>row.fields.map(field=>({label:`${field.label} · ${row.sheet} · ${field.cell}`,
+          detail:[field.value||'Sem valor textual',sourceLink(field.link)&&'Vínculo: '+sourceLink(field.link),
+            field.comment?.text&&'Comentário de origem: '+field.comment.text,
+            field.comment?.author&&'Autor do comentário: '+field.comment.author].filter(Boolean).join('\n')}))),
+      ],
+    };
+    sections.splice(sections.length-1,0,origin);
+  }
   return {
-    name:student.fullName, title:staff?'Relatório pedagógico de reunião':'Pauta individual para família',
+    name:student.fullName, title:source?'Relatório integral de origem escolar':staff?'Relatório pedagógico de reunião':'Pauta individual para família',
     subtitle:`${displayClass(student.classCode)} · ${student.programStage} · Ano letivo ${student.academicYear}`+
       (staff&&student.status==='transferido'?' · Transferido':''),
-    mode:(dataset.sourceMode==='local'?'Confidencial':'DEMONSTRAÇÃO · DADOS FICTÍCIOS')+(staff?' · Uso interno':' · Revisar antes de entregar'),
+    mode:(dataset.sourceMode==='local'?'Confidencial':'DEMONSTRAÇÃO · DADOS FICTÍCIOS')+(source?' · Origem integral · circulação restrita':staff?' · Uso interno':' · Revisar antes de entregar'),
     issued:date(today),
     period:period.from || period.to ? `${period.from ? date(period.from) : 'Início do histórico'} a ${period.to ? date(period.to) : 'fim do histórico'}` : 'Todo o histórico disponível',
     sections,

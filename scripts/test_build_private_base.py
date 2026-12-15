@@ -57,6 +57,25 @@ class BuildTest(unittest.TestCase):
         self.assertIn("WRONG", json.dumps(d["sourceResources"]))
         self.assertEqual(d["sourceInfo"]["documentLinks"], 1)
 
+    def test_quarantined_email_keeps_student_and_other_fields(self):
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "1MIN1"
+        ws.append(["Estudante", "Turma", "Interesse"])
+        ws.append(["Pessoa Fictícia", "1MIN1", "Astronomia"])
+        wb.save(self.book)
+        wb.close()
+        inv = scan([self.book])
+        review = {"inventory_sha256": "test", "decisions": [
+            {**issue, "action": "quarantine", "reason": "Sem e-mail verificado"}
+            for issue in inv["issues"]
+        ]}
+        data = build(inv, review, "test")["dataset"]
+        self.assertEqual(len(data["students"]), 1)
+        self.assertEqual(data["students"][0]["institutionalEmail"], "")
+        self.assertIn("Astronomia", json.dumps(data["sourceRows"]))
+        self.assertEqual(data["sourceInfo"]["sourcePolicy"], "separated-v1")
+
     def test_rejects_unreviewed_stale_and_duplicate_decisions(self):
         for review in (
             {"inventory_sha256": "different", "decisions": self.review["decisions"]},
