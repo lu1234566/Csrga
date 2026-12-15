@@ -81,7 +81,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     return null;
   };
 
-  const content = (
+  const content = (roleControlId:string) => (
     <div className="flex flex-col h-full bg-[#123732] border-r border-[#27534b] w-64 shrink-0">
       <div className="h-16 px-5 flex items-center justify-between border-b border-[#a1aca0]/40">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -176,13 +176,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       <div className="p-4 border-t border-[#a1aca0]/40 space-y-3 bg-[#e6e9df]">
         <div>
           <label
-            htmlFor="role-switcher"
+            htmlFor={roleControlId}
             className="block text-xs font-semibold text-slate-700 mb-1.5"
           >
             {authUser ? 'Perfil institucional' : privateMode ? 'Sessão local privada (sem autenticação)' : 'Simulação de perfil (não é autenticação)'}
           </label>
           <select
-            id="role-switcher"
+            id={roleControlId}
             disabled={privateMode||Boolean(authUser)||authLoading}
             value={activeRole}
             onChange={(e) => onChangeRole(e.target.value as StaffRole)}
@@ -236,7 +236,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   return (
     <>
       <aside className="hidden lg:flex lg:sticky lg:top-0 lg:h-screen shrink-0 no-print">
-        {content}
+        {content('role-switcher')}
       </aside>
       {mobileOpen && (
         <div
@@ -250,7 +250,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             onClick={onCloseMobile}
             aria-hidden="true"
           />
-          <div className="relative z-10 flex h-full">{content}</div>
+          <div className="relative z-10 flex h-full">{content('role-switcher-mobile')}</div>
         </div>
       )}
     </>

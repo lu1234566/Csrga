@@ -1,7 +1,9 @@
 import { useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, BookOpen, CalendarDays, Clock3, List, Plus, Search } from 'lucide-react';
-import { canViewTimelineRecord, TIMELINE_CATEGORY_LABELS } from '../lib/pedagogicalLogic';
+import { TIMELINE_CATEGORY_LABELS } from '../lib/pedagogicalLogic';
 import { getTodayIso } from '../lib/schoolDate';
+import { notebookRecords } from '../lib/followUps';
+import { MyFollowUps } from './MyFollowUps';
 import type { HubDataset, StaffRole, Student } from '../types/pedagogical';
 
 type Props = {
@@ -20,15 +22,8 @@ function shortDate(iso:string) {
   return Number.isFinite(d.getTime()) ? dateFmt.format(d).replace('.','') : 'Sem data';
 }
 
-// Overview deliberately excludes occurrences and coordination-only entries, even for
-// coordination. The existing Ficha 360 remains the explicit path for authorized access.
-export function notebookRecords(dataset: HubDataset, role: StaffRole) {
-  const students = new Map(dataset.students.filter(s => s.status === 'ativo').map(s => [s.id,s]));
-  return dataset.timelineRecords.filter(r => students.has(r.studentId) && r.category !== 'incident'
-    && r.visibilityLevel !== 'restrito_coordenacao' && canViewTimelineRecord(r, role));
-}
-
 export function OrientationNotebook({dataset,role,mode,onDirectory,onOpenStudent}:Props) {
+  const [panel,setPanel] = useState<'caderno'|'pendencias'>('caderno');
   const [query,setQuery] = useState('');
   const [onlyDue,setOnlyDue] = useState(false);
   const [picked,setPicked] = useState<string|null>(null);
@@ -67,6 +62,11 @@ export function OrientationNotebook({dataset,role,mode,onDirectory,onOpenStudent
         <button type="button" className="notebook-secondary" onClick={onDirectory}><List size={16} aria-hidden="true"/>Ver todas as turmas</button>
       </div>
     </header>
+    {mode!=='institutional'&&<div className="notebook-switch" aria-label="Visões de acompanhamento">
+      <button type="button" className="notebook-secondary" aria-pressed={panel==='caderno'} onClick={()=>setPanel('caderno')}>Caderno por estudante</button>
+      <button type="button" className="notebook-secondary" aria-pressed={panel==='pendencias'} onClick={()=>setPanel('pendencias')}>Meu acompanhamento</button>
+    </div>}
+    {mode!=='institutional'&&panel==='pendencias' ? <MyFollowUps dataset={dataset} role={role} onOpenStudent={onOpenStudent}/> :
     <div className="notebook-book">
       <section ref={queueRef} tabIndex={-1} className="notebook-queue" aria-labelledby="notebook-queue-title">
         <div className="notebook-section-head"><h2 id="notebook-queue-title">Fila de acompanhamento</h2><span>{queue.length} {queue.length===1?'estudante':'estudantes'}</span></div>
@@ -111,6 +111,6 @@ export function OrientationNotebook({dataset,role,mode,onDirectory,onOpenStudent
           </li>)}</ol>
         </>:<div className="notebook-no-selection"><BookOpen size={25} aria-hidden="true"/><h2 id="notebook-detail-title">Nenhum acompanhamento selecionado</h2><p>Ajuste os filtros ou abra a lista de turmas para encontrar uma ficha.</p></div>}
       </section>
-    </div>
+    </div>}
   </section>;
 }
