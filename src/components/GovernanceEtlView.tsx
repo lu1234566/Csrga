@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Download, Lock, ShieldCheck } from 'lucide-react';
+import { Lock, ShieldCheck } from 'lucide-react';
 import type { HubDataset, StaffRole } from '../types/pedagogical';
 import {
   canViewAuditLogs,

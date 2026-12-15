@@ -83,6 +83,7 @@ export interface SupportPlan {
   subject: string;
   status: SupportStatus;
   attendanceRate: number;
+  attendanceRecorded?: boolean;
   hasPei: boolean;
   legacyDocUrl?: string;
 }

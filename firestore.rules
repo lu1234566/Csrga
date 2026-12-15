@@ -16,7 +16,11 @@ service cloud.firestore {
     }
 
     function isVerifiedUser() {
-      return isSignedIn() && request.auth.token.email_verified == true;
+      return isSignedIn() && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && exists(/databases/$(database)/documents/institution/policy)
+        && request.auth.token.email.split('@').size() == 2
+        && request.auth.token.email.split('@')[1] == get(/databases/$(database)/documents/institution/policy).data.domain;
     }
 
     function isValidId(id) {
@@ -31,38 +35,31 @@ service cloud.firestore {
       return resource.data;
     }
 
-    function isBootstrappedAdmin() {
-      return isVerifiedUser() && request.auth.token.email == 'barcelar34@gmail.com';
+
+
+    function staffProfile() {
+      return get(/databases/$(database)/documents/staff_profiles/$(request.auth.uid)).data;
     }
 
-    function hasStaffProfile() {
-      return exists(/databases/$(database)/documents/staff_profiles/$(request.auth.uid));
-    }
-
-    function staffRole() {
-      return hasStaffProfile()
-        ? get(/databases/$(database)/documents/staff_profiles/$(request.auth.uid)).data.role
-        : 'none';
+    function roleIn(roles) {
+      let staff = staffProfile();
+      return staff.active == true && staff.email == request.auth.token.email && staff.role in roles;
     }
 
     function isCoordenacao() {
-      return isBootstrappedAdmin() || (isVerifiedUser() && staffRole() == 'coordenacao');
+      return isVerifiedUser() && roleIn(['coordenacao']);
     }
 
     function isMentor() {
-      return isVerifiedUser() && (isCoordenacao() || staffRole() == 'mentor');
+      return isVerifiedUser() && roleIn(['coordenacao', 'mentor']);
     }
 
     function isProfessorOrAbove() {
-      return isVerifiedUser() && (isMentor() || staffRole() == 'professor');
-    }
-
-    function isAnyStaff() {
-      return isVerifiedUser() && (isProfessorOrAbove() || staffRole() == 'apoio_eventos');
+      return isVerifiedUser() && roleIn(['coordenacao', 'mentor', 'professor']);
     }
 
     function isValidClassCode(code) {
-      return code is string && code in ['1MIN1', '2MIN1', '2MIN2', '3MIN1'];
+      return code is string && code in ['1MIN1', '2MIN1', '2MIN2', '3MIN1', 'SEM_TURMA'];
     }
 
     function isBoundedStringList(arr, maxLen) {
@@ -74,16 +71,6 @@ service cloud.firestore {
     // =========================================================================
     // Entity Validation Blueprints (Anti-Update-Gap)
     // =========================================================================
-    function isValidStaffProfile(data) {
-      return data.keys().hasAll(['uid', 'displayName', 'email', 'role', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'displayName', 'email', 'role', 'createdAt', 'updatedAt'])
-        && isValidId(data.uid)
-        && data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 120
-        && data.email is string && data.email.size() >= 5 && data.email.size() <= 160
-        && data.role is string && data.role in ['coordenacao', 'mentor', 'professor', 'apoio_eventos']
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
-    }
 
     function isValidStudent(data) {
       return data.keys().hasAll([
@@ -155,16 +142,6 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
-    function isValidPeiRecord(data) {
-      return data.keys().hasAll(['studentId', 'peiSummary', 'accommodations', 'updatedByUid', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['studentId', 'peiSummary', 'accommodations', 'updatedByUid', 'createdAt', 'updatedAt'])
-        && isValidId(data.studentId)
-        && data.peiSummary is string && data.peiSummary.size() >= 5 && data.peiSummary.size() <= 2000
-        && data.accommodations is string && data.accommodations.size() <= 1000
-        && data.updatedByUid == request.auth.uid
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
-    }
 
     function isValidTimelineRecord(data) {
       return data.keys().hasAll([
@@ -192,196 +169,131 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
-    function isValidDietaryAlert(data) {
-      return data.keys().hasAll(['studentId', 'studentName', 'classCode', 'alertType', 'description', 'severity', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['studentId', 'studentName', 'classCode', 'alertType', 'description', 'severity', 'createdAt', 'updatedAt'])
-        && isValidId(data.studentId)
-        && data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 140
-        && isValidClassCode(data.classCode)
-        && data.alertType is string && data.alertType in ['alergia_alimentar', 'restricao_religiosa']
-        && data.description is string && data.description.size() >= 3 && data.description.size() <= 500
-        && data.severity is string && data.severity in ['info', 'atencao', 'critico']
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
-    }
 
-    function isValidCareAlert(data) {
-      return data.keys().hasAll(['studentId', 'classCode', 'alertType', 'description', 'severity', 'visibilityLevel', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['studentId', 'classCode', 'alertType', 'description', 'severity', 'visibilityLevel', 'createdAt', 'updatedAt'])
-        && isValidId(data.studentId)
-        && isValidClassCode(data.classCode)
-        && data.alertType is string && data.alertType in ['acompanhamento_especial', 'alerta_emocional']
-        && data.description is string && data.description.size() >= 3 && data.description.size() <= 800
-        && data.severity is string && data.severity in ['info', 'atencao', 'critico']
-        && data.visibilityLevel is string && data.visibilityLevel in ['mentoria', 'restrito_coordenacao']
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
-    }
 
-    function isValidAuditLog(data) {
-      return data.keys().hasAll(['actorUid', 'actorName', 'actorRole', 'action', 'targetType', 'targetId', 'details', 'createdAt'])
-        && data.keys().hasOnly(['actorUid', 'actorName', 'actorRole', 'action', 'targetType', 'targetId', 'details', 'createdAt'])
-        && data.actorUid == request.auth.uid
-        && data.actorName is string && data.actorName.size() >= 2 && data.actorName.size() <= 120
-        && data.actorRole is string && data.actorRole in ['coordenacao', 'mentor', 'professor', 'apoio_eventos']
-        && data.action is string && data.action.size() >= 2 && data.action.size() <= 80
-        && data.targetType is string && data.targetType.size() >= 2 && data.targetType.size() <= 60
-        && data.targetId is string && data.targetId.size() <= 128
-        && data.details is string && data.details.size() <= 500
-        && data.createdAt is timestamp;
-    }
 
     // =========================================================================
     // Collection Rules
     // =========================================================================
 
+    // Call only after checking the verified staff role for the operation.
+    function classAllowed(code) {
+      let staff = staffProfile();
+      return staff.role == 'coordenacao' || code in staff.classCodes;
+    }
+
+    function validStudentClass(data) {
+      return classAllowed(data.classCode)
+        && get(/databases/$(database)/documents/students/$(data.studentId)).data.classCode == data.classCode;
+    }
+
     match /staff_profiles/{uid} {
-      allow get: if isVerifiedUser() && isValidId(uid) && (request.auth.uid == uid || isCoordenacao());
-      allow list: if isCoordenacao() && resource.data.uid is string;
-      allow create: if isVerifiedUser()
-        && isValidId(uid)
-        && isValidStaffProfile(incoming())
-        && incoming().uid == uid
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time
-        && (
-          isCoordenacao() ||
-          (request.auth.uid == uid && incoming().email == request.auth.token.email && incoming().role == 'apoio_eventos')
-        );
-      allow update: if isVerifiedUser()
-        && isValidId(uid)
-        && isValidStaffProfile(incoming())
-        && incoming().uid == existing().uid
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && (
-          (isCoordenacao() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'updatedAt'])) ||
-          (request.auth.uid == uid && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']))
-        );
-      allow delete: if isCoordenacao() && isValidId(uid);
+      allow read, write: if false;
     }
 
     match /students/{studentId} {
-      allow get: if isProfessorOrAbove() && isValidId(studentId);
-      allow list: if isProfessorOrAbove() && resource.data.status in ['ativo', 'transferido'];
+      // Reads go through the scoped callable (including audited timeline reads).
+      allow read: if false;
       allow create: if isCoordenacao()
         && isValidId(studentId)
         && isValidStudent(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
-      allow update: if isVerifiedUser()
+      allow update: if isMentor()
         && isValidId(studentId)
         && isValidStudent(incoming())
         && incoming().raCode == existing().raCode
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          isCoordenacao() ||
-          (isMentor() && incoming().diff(existing()).affectedKeys().hasOnly(['areasOfInterest', 'clubs', 'olympiads', 'updatedAt']))
+          roleIn(['coordenacao']) ||
+          (classAllowed(existing().classCode) && incoming().diff(existing()).affectedKeys().hasOnly(['areasOfInterest', 'clubs', 'olympiads', 'updatedAt']))
         );
       allow delete: if isCoordenacao() && isValidId(studentId);
     }
 
     match /academic_milestones/{milestoneId} {
-      allow get: if isProfessorOrAbove() && isValidId(milestoneId);
-      allow list: if isProfessorOrAbove() && resource.data.type in ['personal_project', 'cas', 'extended_essay'];
+      // Reads go through the scoped callable (including audited timeline reads).
+      allow read: if false;
       allow create: if isMentor()
         && isValidId(milestoneId)
         && isValidAcademicMilestone(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && existsAfter(/databases/$(database)/documents/students/$(incoming().studentId));
-      allow update: if isVerifiedUser()
+        && validStudentClass(incoming());
+      allow update: if isMentor()
         && isValidId(milestoneId)
         && isValidAcademicMilestone(incoming())
+        && validStudentClass(existing())
+        && incoming().classCode == existing().classCode
         && incoming().studentId == existing().studentId
         && incoming().type == existing().type
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          isCoordenacao() ||
-          (isMentor() && existing().stageStatus != 'concluido' && incoming().diff(existing()).affectedKeys().hasOnly(['titleOrTopic', 'subjectArea', 'supervisorName', 'stageStatus', 'nextDeadline', 'notes', 'updatedByUid', 'updatedAt']))
+          roleIn(['coordenacao']) ||
+          (existing().stageStatus != 'concluido' && incoming().diff(existing()).affectedKeys().hasOnly(['titleOrTopic', 'subjectArea', 'supervisorName', 'stageStatus', 'nextDeadline', 'notes', 'updatedByUid', 'updatedAt']))
         );
       allow delete: if isCoordenacao() && isValidId(milestoneId);
     }
 
     match /support_plans/{planId} {
-      allow get: if isProfessorOrAbove() && isValidId(planId);
-      allow list: if isProfessorOrAbove() && resource.data.status in ['convocado', 'voluntario', 'nao_frequenta', 'concluido'];
+      // Reads go through the scoped callable (including audited timeline reads).
+      allow read: if false;
       allow create: if isProfessorOrAbove()
         && isValidId(planId)
         && isValidSupportPlan(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && existsAfter(/databases/$(database)/documents/students/$(incoming().studentId));
-      allow update: if isVerifiedUser()
+        && validStudentClass(incoming());
+      allow update: if isMentor()
         && isValidId(planId)
         && isValidSupportPlan(incoming())
+        && validStudentClass(existing())
+        && incoming().classCode == existing().classCode
         && incoming().studentId == existing().studentId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          isCoordenacao() ||
-          (isMentor() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedByUid', 'updatedAt']))
+          roleIn(['coordenacao']) ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedByUid', 'updatedAt']))
         );
       allow delete: if isCoordenacao() && isValidId(planId);
     }
 
     match /pei_records/{studentId} {
-      allow get: if isCoordenacao() && isValidId(studentId);
-      allow list: if isCoordenacao() && resource.data.studentId is string;
-      allow create: if isCoordenacao()
-        && isValidId(studentId)
-        && isValidPeiRecord(incoming())
-        && incoming().studentId == studentId
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
-      allow update: if isCoordenacao()
-        && isValidId(studentId)
-        && isValidPeiRecord(incoming())
-        && incoming().studentId == existing().studentId
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['peiSummary', 'accommodations', 'updatedByUid', 'updatedAt']);
-      allow delete: if isCoordenacao() && isValidId(studentId);
+      // Sensitive access and audit entries are owned by the backend.
+      allow read, write: if false;
     }
 
     match /timeline_records/{recordId} {
-      allow get: if isProfessorOrAbove() && isValidId(recordId) && (
-        isCoordenacao() ||
-        existing().authorUid == request.auth.uid ||
-        (isMentor() && existing().visibilityLevel in ['geral', 'mentoria']) ||
-        (existing().visibilityLevel == 'geral')
-      );
-      allow list: if isProfessorOrAbove() && (
-        isCoordenacao() ||
-        resource.data.authorUid == request.auth.uid ||
-        (isMentor() && resource.data.visibilityLevel in ['geral', 'mentoria']) ||
-        (resource.data.visibilityLevel == 'geral')
-      );
+      // Reads go through the scoped callable (including audited timeline reads).
+      allow read: if false;
       allow create: if isProfessorOrAbove()
         && isValidId(recordId)
         && isValidTimelineRecord(incoming())
         && incoming().authorUid == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && existsAfter(/databases/$(database)/documents/students/$(incoming().studentId))
+        && validStudentClass(incoming())
         && (
-          isCoordenacao() ||
-          (isMentor() && incoming().category in ['mentor_chat', 'family_meeting', 'college_meeting', 'class_council', 'observation']) ||
+          roleIn(['coordenacao']) ||
+          (roleIn(['mentor']) && incoming().visibilityLevel != 'restrito_coordenacao' && incoming().category in ['mentor_chat', 'family_meeting', 'college_meeting', 'class_council', 'observation']) ||
           (incoming().category in ['class_council', 'observation'] && incoming().visibilityLevel == 'geral')
         );
-      allow update: if isVerifiedUser()
+      allow update: if isMentor()
         && isValidId(recordId)
         && isValidTimelineRecord(incoming())
+        && validStudentClass(existing())
+        && incoming().classCode == existing().classCode
         && incoming().studentId == existing().studentId
         && incoming().authorUid == existing().authorUid
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          isCoordenacao() ||
+          roleIn(['coordenacao']) ||
           (
-            isMentor()
+            roleIn(['mentor'])
             && existing().followUpStatus != 'resolvido'
             && existing().visibilityLevel != 'restrito_coordenacao'
             && incoming().diff(existing()).affectedKeys().hasOnly(['followUpStatus', 'actionItems', 'followUpDate', 'updatedAt'])
@@ -391,49 +303,18 @@ service cloud.firestore {
     }
 
     match /dietary_alerts/{alertId} {
-      allow get: if isAnyStaff() && isValidId(alertId);
-      allow list: if isAnyStaff() && resource.data.alertType in ['alergia_alimentar', 'restricao_religiosa'];
-      allow create: if isMentor()
-        && isValidId(alertId)
-        && isValidDietaryAlert(incoming())
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
-      allow update: if isMentor()
-        && isValidId(alertId)
-        && isValidDietaryAlert(incoming())
-        && incoming().studentId == existing().studentId
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['description', 'severity', 'updatedAt']);
-      allow delete: if isCoordenacao() && isValidId(alertId);
+      // Sensitive access and audit entries are owned by the backend.
+      allow read, write: if false;
     }
 
     match /care_alerts/{alertId} {
-      allow get: if isMentor() && isValidId(alertId) && (isCoordenacao() || existing().visibilityLevel == 'mentoria');
-      allow list: if isMentor() && (isCoordenacao() || resource.data.visibilityLevel == 'mentoria');
-      allow create: if isCoordenacao()
-        && isValidId(alertId)
-        && isValidCareAlert(incoming())
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
-      allow update: if isCoordenacao()
-        && isValidId(alertId)
-        && isValidCareAlert(incoming())
-        && incoming().studentId == existing().studentId
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['description', 'severity', 'visibilityLevel', 'updatedAt']);
-      allow delete: if isCoordenacao() && isValidId(alertId);
+      // Sensitive access and audit entries are owned by the backend.
+      allow read, write: if false;
     }
 
     match /audit_logs/{logId} {
-      allow get: if isCoordenacao() && isValidId(logId);
-      allow list: if isCoordenacao() && resource.data.actorUid is string;
-      allow create: if isAnyStaff()
-        && isValidId(logId)
-        && isValidAuditLog(incoming())
-        && incoming().createdAt == request.time;
-      allow update, delete: if false;
+      // Sensitive access and audit entries are owned by the backend.
+      allow read, write: if false;
     }
   }
 }

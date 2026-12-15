@@ -16,3 +16,13 @@ coverage/
 
 # Base privada de importação (nunca versionar)
 Mentoria360_base_privada*.json
+
+# Validation artifacts and credentials
+__pycache__/
+*.py[cod]
+playwright-report/
+test-results/
+.firebase/
+**/service-account*.json
+**/*inventario*privad*.json
+**/*resolu*privad*.json

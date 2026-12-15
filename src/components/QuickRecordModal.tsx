@@ -1,3 +1,4 @@
+import { getTodayIso, schoolDateOffset } from '../lib/schoolDate';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import type {
@@ -14,7 +15,6 @@ import {
   validateTimelineInput,
   VISIBILITY_LABELS,
 } from '../lib/pedagogicalLogic';
-import { REFERENCE_TODAY } from '../data/seed2026';
 
 interface QuickRecordModalProps {
   open: boolean;
@@ -72,7 +72,7 @@ export const QuickRecordModal: React.FC<QuickRecordModalProps> = ({
   const [visibility, setVisibility] = useState<VisibilityLevel>('mentoria');
   const [summary, setSummary] = useState('');
   const [actionItems, setActionItems] = useState('');
-  const [followUpDate, setFollowUpDate] = useState('2026-05-29');
+  const [followUpDate, setFollowUpDate] = useState(() => schoolDateOffset(7));
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -137,7 +137,7 @@ export const QuickRecordModal: React.FC<QuickRecordModalProps> = ({
       authorUid: currentUserUid,
       authorName: currentUserName,
       category,
-      occurredAt: REFERENCE_TODAY,
+      occurredAt: getTodayIso(),
       summary: summary.trim(),
       actionItems: actionItems.trim() || 'Sem encaminhamento adicional.',
       followUpDate,

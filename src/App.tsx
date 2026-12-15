@@ -1,5 +1,9 @@
-import React, { useCallback, useState } from 'react';
-import type { User } from 'firebase/auth';
+import { InstitutionalExport } from './components/InstitutionalExport';
+import { getTodayIso } from './lib/schoolDate';
+import { projectWorkspace, workspaceId } from './lib/workspaceProjection';
+import React, { useCallback, useEffect, useState } from 'react';
+import { onAuthStateChanged, type User } from 'firebase/auth';
+import { auth, firebaseEnabled, fetchInstitutionalDataset, fetchInstitutionalPei, getStaffSession, persistMilestoneUpdate, persistSupportUpdate, persistTimelineRecord, signInWithGoogleStaff, signOutStaff } from './lib/firebase';
 import { WorkspaceV2, type WorkspaceEntry } from './components/WorkspaceV2';
 import { readPrivateBase } from './lib/privateImport';
 import { hasPrivateVault, writePrivateVault, openPrivateVault, removePrivateVault } from './lib/privateVault';
@@ -32,13 +36,12 @@ import type {
   TimelineRecord,
 } from './types/pedagogical';
 
-const TODAY = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 
 const VIEW_BREADCRUMBS: Record<ActiveView, string> = {
-  dashboard: 'Ano Letivo 2026 / Painel Geral & Turmas',
-  kanban: 'Ano Letivo 2026 / Central de Projetos (Kanban)',
-  radar: 'Ano Letivo 2026 / Radar Pedagógico & Relatórios',
-  governance: 'Ano Letivo 2026 / Governança LGPD & Saneamento ETL',
+  dashboard: 'Painel Geral & Turmas',
+  kanban: 'Central de Projetos (Kanban)',
+  radar: 'Radar Pedagógico & Relatórios',
+  governance: 'Governança LGPD & Saneamento ETL',
   workspace: 'Gestão pedagógica / V2',
 };
 
@@ -66,11 +69,11 @@ function AppShell() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  const authUser: User | null = null;
-  const authLoading = false;
+  const [authUser,setAuthUser] = useState<User|null>(null);
+  const [authLoading,setAuthLoading] = useState(false);
   const isPrivate = dataset.sourceMode === 'local';
   const [workspaceEntries, setWorkspaceEntries] = useState<WorkspaceEntry[]>([]);
-  const [vaultExists,setVaultExists] = useState(hasPrivateVault);
+  const [vaultExists,setVaultExists] = useState<boolean|null>(null);
   const [vaultPassword,setVaultPassword] = useState('');
   const [vaultConfirmation,setVaultConfirmation] = useState('');
   const [pendingFile,setPendingFile] = useState<File|null>(null);
@@ -78,10 +81,28 @@ function AppShell() {
   const [vaultError,setVaultError] = useState('');
   const [sessionPassword,setSessionPassword] = useState('');
 
+  const [savedSnapshot, setSavedSnapshot] = useState<{dataset:HubDataset;entries:WorkspaceEntry[]} | null>(null);
+  const dirty = isPrivate && (dataset !== savedSnapshot?.dataset || workspaceEntries !== savedSnapshot?.entries);
+  useEffect(() => {
+    let mounted = true;
+    void Promise.resolve().then(() => hasPrivateVault()).then(exists => {
+      if (mounted) setVaultExists(exists);
+    }).catch(() => { if (mounted) setVaultError('Não foi possível verificar o cofre local.'); });
+    return () => { mounted = false; };
+  }, []);
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+  const viewDataset = React.useMemo(() => projectWorkspace(dataset, workspaceEntries, activeRole),
+    [dataset, workspaceEntries, activeRole]);
+
   const sidebarCounts = React.useMemo(() => {
-    const kpis = computeKpis(dataset, 'ALL', activeRole, TODAY);
-    const studentsWithSupport = new Set(dataset.supportPlans.map((p) => p.studentId));
-    const councilNoSupport = dataset.students.filter(
+    const kpis = computeKpis(viewDataset, 'ALL', activeRole, getTodayIso());
+    const studentsWithSupport = new Set(viewDataset.supportPlans.filter(p=>p.status!=='concluido').map((p) => p.studentId));
+    const councilNoSupport = viewDataset.students.filter(
       (s) => s.councilAlert && !studentsWithSupport.has(s.id)
     ).length;
     return {
@@ -89,7 +110,7 @@ function AppShell() {
       projectsAttention: kpis.projectsAtRiskOrUnthemed,
       radarPending: kpis.overdueFollowUps + councilNoSupport,
     };
-  }, [dataset, activeRole]);
+  }, [viewDataset, activeRole]);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -99,7 +120,7 @@ function AppShell() {
   }, []);
 
   // Private base is encrypted at rest locally and decrypted only for the active session. Never send student data to the cloud or a role simulator.
-  const currentUserName = isPrivate ? 'Sessão local (sem autenticação)' :
+  const currentUserName = authUser ? authUser.displayName || 'Equipe escolar' : isPrivate ? 'Sessão local (sem autenticação)' :
     (activeRole === 'coordenacao'
       ? 'Coord. Patrícia Duarte'
       : activeRole === 'mentor'
@@ -108,7 +129,7 @@ function AppShell() {
           ? 'Profa. Carla Rezende'
           : 'Equipe de Eventos');
 
-  const currentUserUid = `local_${activeRole}`;
+  const currentUserUid = authUser?.uid ?? `local_${activeRole}`;
 
   const appendAudit = useCallback(
     (action: string, targetType: string, targetId: string, details: string) => {
@@ -129,11 +150,11 @@ function AppShell() {
       }));
 
     },
-    [activeRole, authUser, currentUserName, currentUserUid]
+    [activeRole, currentUserName, currentUserUid]
   );
 
   const handleChangeRole = (role: StaffRole) => {
-    if (isPrivate) return;
+    if (isPrivate || authUser || authLoading) return;
     setActiveRole(role);
     if (role !== 'coordenacao' && activeView === 'governance') setActiveView('dashboard');
     if (role === 'apoio_eventos') {
@@ -147,25 +168,68 @@ function AppShell() {
     showToast(`Visão alterada para: ${ROLE_LABELS[role]}`);
   };
 
-  const handleSignIn = () => showToast('Sessão local: login e sincronização indisponíveis.');
+  const resetInstitutional = useCallback(() => {
+    setAuthUser(null);
+    setDataset(generateSeedDataset2026());
+    setActiveRole('coordenacao'); setActiveView('dashboard'); setClassFilter('ALL');
+    setWorkspaceEntries([]); setSelectedStudentId(null); setReportStudentId(null); setQuickModalOpen(false);
+  }, []);
+  const handleSignIn = async () => {
+    if (!firebaseEnabled || isPrivate || vaultBusy || authLoading) return;
+    setAuthLoading(true);
+    try {
+      const user = await signInWithGoogleStaff();
+      const {role} = await getStaffSession();
+      const next = await fetchInstitutionalDataset();
+      if (auth?.currentUser?.uid !== user.uid) throw new Error('Sessão mudou.');
+      setDataset(next); setAuthUser(user); setActiveRole(role); setActiveView('dashboard');
+      setClassFilter('ALL'); setSelectedStudentId(null); setReportStudentId(null); setQuickModalOpen(false);
+      setWorkspaceEntries([]);setPendingFile(null);setVaultPassword('');setVaultConfirmation('');setVaultError('');
+      showToast('Sessão institucional iniciada.');
+    } catch {
+      await signOutStaff().catch(()=>undefined);
+      showToast('Não foi possível validar a sessão institucional e carregar os registros.');
+    } finally {setAuthLoading(false);}
+  };
+  useEffect(() => {
+    if(!auth||!authUser)return;
+    return onAuthStateChanged(auth,user=>{
+      if(user?.uid!==authUser.uid) resetInstitutional();
+    });
+  },[authUser,resetInstitutional]);
+  const runInstitutionalWrite = async (write:()=>Promise<void>) => {
+    const uid = authUser?.uid;
+    if (!uid || auth?.currentUser?.uid!==uid) return;
+    try {
+      await write();
+    } catch {
+      showToast('O servidor não confirmou a gravação. Nenhuma alteração foi aplicada nesta tela.');
+      return;
+    }
+    try {
+      const next = await fetchInstitutionalDataset();
+      if (auth.currentUser?.uid===uid) setDataset(next);
+      showToast('Gravação confirmada pelo servidor.');
+    } catch {showToast('Gravação confirmada, mas o recarregamento falhou. Entre novamente para atualizar a tela.');}
+  };
   const activatePrivate = (imported:HubDataset, entries:WorkspaceEntry[], password:string) => {
     setDataset(imported); setActiveRole('coordenacao'); setActiveView('dashboard'); setClassFilter('ALL'); setSelectedStudentId(null); setQuickModalOpen(false); setReportStudentId(null); setWorkspaceEntries(entries);
-    setSessionPassword(password); setVaultPassword(''); setVaultConfirmation(''); setPendingFile(null); setVaultError('');
+    setSavedSnapshot({dataset:imported,entries}); setSessionPassword(password); setVaultPassword(''); setVaultConfirmation(''); setPendingFile(null); setVaultError('');
   };
   const handlePrivateImport = async () => {
-    if(!pendingFile||vaultBusy)return;
+    if(!pendingFile||vaultBusy||vaultExists!==false||authUser||authLoading)return;
     if(vaultPassword.length<12||vaultPassword!==vaultConfirmation){setVaultError('Use uma senha de pelo menos 12 caracteres e confirme-a.');return;}
     setVaultBusy(true);setVaultError('');
     try {
-      if(hasPrivateVault())throw new Error('Já existe uma base salva. Desbloqueie-a ou remova-a antes de importar outra.');
+      if(await hasPrivateVault())throw new Error('Já existe uma base salva. Desbloqueie-a ou remova-a antes de importar outra.');
       const imported=await readPrivateBase(pendingFile);
-      await writePrivateVault({dataset:imported,entries:[]},vaultPassword);
+      await writePrivateVault({dataset:imported,entries:[]},vaultPassword,true);
       setVaultExists(true);activatePrivate(imported,[],vaultPassword);
       showToast(`${imported.students.length} cadastros reais carregados e base cifrada salva neste navegador.`);
     } catch(e){setVaultError(e instanceof Error?e.message:'Falha ao salvar a base.');}finally{setVaultBusy(false);}
   };
   const unlockPrivate = async () => {
-    if(vaultBusy)return;
+    if(vaultBusy||authUser||authLoading)return;
     setVaultBusy(true);setVaultError('');
     try { const snapshot=await openPrivateVault(vaultPassword);activatePrivate(snapshot.dataset,snapshot.entries,vaultPassword);showToast('Base real desbloqueada.');}
     catch(e){setVaultError(e instanceof Error?e.message:'Falha ao abrir o cofre.');}finally{setVaultBusy(false);}
@@ -173,24 +237,25 @@ function AppShell() {
   const savePrivate = async () => {
     if(!isPrivate||vaultBusy||!sessionPassword)return;
     setVaultBusy(true);setVaultError('');
-    try { await writePrivateVault({dataset,entries:workspaceEntries},sessionPassword);showToast('Base e registros salvos no cofre local.');}
+    try { const snapshot={dataset,entries:workspaceEntries}; await writePrivateVault(snapshot,sessionPassword);setSavedSnapshot(snapshot);showToast('Base e registros salvos no cofre local.');}
     catch(e){setVaultError(e instanceof Error?e.message:'Falha ao salvar.');}finally{setVaultBusy(false);}
   };
   const clearPrivateBase = () => {
-    if (!window.confirm('Bloquear a base local? Alterações desde o último salvamento serão perdidas.')) return;
-    setDataset(generateSeedDataset2026()); setWorkspaceEntries([]); setSelectedStudentId(null); setQuickModalOpen(false); setReportStudentId(null); setActiveView('dashboard'); setClassFilter('ALL');setSessionPassword('');setVaultPassword('');setVaultConfirmation('');setVaultError('');
+    if (dirty && !window.confirm('Bloquear a base local? Alterações desde o último salvamento serão perdidas.')) return;
+    setSavedSnapshot(null); setDataset(generateSeedDataset2026()); setWorkspaceEntries([]); setSelectedStudentId(null); setQuickModalOpen(false); setReportStudentId(null); setActiveView('dashboard'); setClassFilter('ALL');setSessionPassword('');setVaultPassword('');setVaultConfirmation('');setVaultError('');
   };
-  const deletePrivate = () => {
+  const deletePrivate = async () => {
     if(!window.confirm('Remover a cópia local cifrada e todos os registros nela salvos? Mantenha seu arquivo original.'))return;
-    try{removePrivateVault();setVaultExists(false);setVaultPassword('');setVaultConfirmation('');setVaultError('');setPendingFile(null);}
+    try{await removePrivateVault();setVaultExists(false);setVaultPassword('');setVaultConfirmation('');setVaultError('');setPendingFile(null);}
     catch(e){setVaultError('Não foi possível remover o cofre local.');}
   };
-  const handleSignOut = () => {};
+  const handleSignOut = () => { resetInstitutional(); void signOutStaff().catch(()=>showToast('Dados ocultados, mas não foi possível confirmar a saída do Google.')); };
 
   const handleCreateTimelineRecord = (input: Omit<TimelineRecord, 'id'>) => {
     const newId = `tl_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     const created: TimelineRecord = { id: newId, ...input };
     const student = dataset.students.find((s) => s.id === input.studentId);
+    if (authUser) { if (student) void runInstitutionalWrite(()=>persistTimelineRecord(student,created)); return; }
 
     setDataset((prev) => ({
       ...prev,
@@ -209,6 +274,19 @@ function AppShell() {
   };
 
   const handleResolveFollowUp = (recordId: string) => {
+    if (authUser) {
+      const row=dataset.timelineRecords.find(r=>r.id===recordId);
+      const student=dataset.students.find(s=>s.id===row?.studentId);
+      if (row&&student) void runInstitutionalWrite(()=>persistTimelineRecord(student,{...row,followUpStatus:'resolvido'},false));
+      return;
+    }
+    const entryId = workspaceId(recordId);
+    if (entryId) {
+      setWorkspaceEntries(prev=>prev.map(e=>e.id===entryId?{...e,status:e.moduleId==='council'?'Encerrado':'Resolvido',updatedAt:new Date().toISOString()}:e));
+      appendAudit('ENCAMINHAMENTO_RESOLVIDO','workspace',entryId,'Encaminhamento marcado como resolvido.');
+      showToast('Encaminhamento marcado como resolvido.');
+      return;
+    }
     setDataset((prev) => ({
       ...prev,
       timelineRecords: prev.timelineRecords.map((r) =>
@@ -225,15 +303,21 @@ function AppShell() {
   };
 
   const handleUpdateMilestoneStatus = (milestoneId: string, stageStatus: MilestoneStatus) => {
-    let targetStudent: Student | undefined;
-    let updatedMilestone: HubDataset['milestones'][number] | undefined;
+    if (authUser) {
+      const row=dataset.milestones.find(r=>r.id===milestoneId);
+      const student=dataset.students.find(s=>s.id===row?.studentId);
+      if (row&&student) void runInstitutionalWrite(()=>persistMilestoneUpdate(student,{...row,stageStatus}));
+      return;
+    }
+    if (workspaceId(milestoneId)) {
+      showToast('Edite esta etapa em Gestão V2 para manter os detalhes do projeto.');
+      return;
+    }
 
     setDataset((prev) => {
       const nextMilestones = prev.milestones.map((m) => {
         if (m.id === milestoneId) {
-          updatedMilestone = { ...m, stageStatus };
-          targetStudent = prev.students.find((s) => s.id === m.studentId);
-          return updatedMilestone;
+          return {...m,stageStatus};
         }
         return m;
       });
@@ -252,19 +336,24 @@ function AppShell() {
   };
 
   const handleUpdateSupportStatus = (planId: string, status: SupportStatus) => {
-    let targetStudent: Student | undefined;
-    let updatedPlan: HubDataset['supportPlans'][number] | undefined;
+    if (authUser) {
+      const row=dataset.supportPlans.find(r=>r.id===planId);
+      const student=dataset.students.find(s=>s.id===row?.studentId);
+      if (row&&student) void runInstitutionalWrite(()=>persistSupportUpdate(student,{...row,status}));
+      return;
+    }
+    const entryId=workspaceId(planId);
+    if(entryId){
+      if(status==='nao_frequenta'){showToast('Registre a ausência em Sessões e frequência.');return;}
+      setWorkspaceEntries(prev=>prev.map(e=>e.id===entryId?{...e,status:status==='concluido'?'Encerrado':status==='voluntario'?'Voluntário':'Convocado',updatedAt:new Date().toISOString()}:e));
+      appendAudit('ATUALIZACAO_APOIO','workspace',entryId,'Status do apoio atualizado.');
+      return;
+    }
 
     setDataset((prev) => {
       const nextPlans = prev.supportPlans.map((p) => {
         if (p.id === planId) {
-          updatedPlan = {
-            ...p,
-            status,
-            attendanceRate: p.attendanceRate,
-          };
-          targetStudent = prev.students.find((s) => s.id === p.studentId);
-          return updatedPlan;
+          return {...p,status};
         }
         return p;
       });
@@ -283,23 +372,16 @@ function AppShell() {
   };
 
   const handleConvokeSupport = (student: Student, subject: string) => {
-    const newId = `sp_${student.id}_${Date.now()}`;
-    const newPlan = {
-      id: newId,
-      studentId: student.id,
-      classCode: student.classCode,
-      subject,
-      status: 'convocado' as SupportStatus,
-      attendanceRate: 0,
-      hasPei: student.hasPei,
-    };
-
-    setDataset((prev) => ({
-      ...prev,
-      supportPlans: [newPlan, ...prev.supportPlans],
-    }));
-
-
+    const newId = crypto.randomUUID();
+    if (authUser) {
+      void runInstitutionalWrite(()=>persistSupportUpdate(student,{id:newId,studentId:student.id,classCode:student.classCode,subject,status:'convocado',attendanceRate:0,hasPei:false},true));
+      return;
+    }
+    setWorkspaceEntries(prev=>[...prev,{
+      id:newId,moduleId:'support',studentId:student.id,year:student.academicYear,
+      title:`Apoio em ${subject}`,status:'Convocado',updatedAt:new Date().toISOString(),
+      values:{subject,owner:currentUserName,reason:'Acompanhamento indicado pelo Conselho de Classe.',family:'Não informado'},
+    }]);
 
     appendAudit(
       'CONVOCACAO_APOIO',
@@ -311,13 +393,13 @@ function AppShell() {
   };
 
   const selectedStudent = selectedStudentId
-    ? dataset.students.find((s) => s.id === selectedStudentId) || null
+    ? viewDataset.students.find((s) => s.id === selectedStudentId) || null
     : null;
 
   const canCreateRecords = getAllowedTimelineCategoriesForRole(activeRole).length > 0;
 
   return (
-    <div className="min-h-screen flex bg-slate-50 text-slate-900">
+    <div className={`min-h-screen flex bg-slate-50 text-slate-900 ${authUser?'institutional-shell':''}`}>
       <Sidebar
         activeView={activeView}
         onSelectView={setActiveView}
@@ -327,7 +409,8 @@ function AppShell() {
         privateMode={isPrivate}
         authUser={authUser}
         authLoading={authLoading}
-        onSignIn={handleSignIn}
+        onSignIn={()=>void handleSignIn()}
+        canSignIn={firebaseEnabled && !isPrivate && !vaultBusy}
         onSignOut={handleSignOut}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
@@ -370,20 +453,22 @@ function AppShell() {
           </div>
         </header>
 
-        <section className="bg-amber-50 text-amber-900 px-6 py-3 text-xs border-b border-amber-200 space-y-3">
+        {!authUser && <section className="no-print bg-amber-50 text-amber-900 px-6 py-3 text-xs border-b border-amber-200 space-y-3">
           <div className="flex flex-wrap items-center gap-3"><span className="flex-1">{isPrivate?'Base real desbloqueada • Cofre local neste navegador. Salve as alterações antes de fechar. Sem sincronização ou autenticação institucional.':vaultExists?'Base real salva neste navegador. Digite a senha para abrir os dados.':'Demonstração • Importe a base real uma única vez em navegador autorizado.'}</span>
-          {isPrivate&&<><button type="button" disabled={vaultBusy} className="rounded bg-blue-700 text-white px-3 py-2" onClick={()=>void savePrivate()}>Salvar alterações</button><button type="button" disabled={vaultBusy} className="rounded border border-amber-500 px-3 py-2" onClick={clearPrivateBase}>Bloquear base</button></>}
+          {isPrivate&&<><button type="button" disabled={vaultBusy||!dirty} className="rounded bg-blue-700 text-white px-3 py-2" onClick={()=>void savePrivate()}>Salvar alterações</button><button type="button" disabled={vaultBusy} className="rounded border border-amber-500 px-3 py-2" onClick={clearPrivateBase}>Bloquear base</button></>}
           </div>
-          {!isPrivate&&<form onSubmit={e=>{e.preventDefault();void(vaultExists?unlockPrivate():handlePrivateImport());}} className="flex flex-wrap items-end gap-2">
+          {dirty&&<p role="status" className="font-semibold">Alterações não salvas</p>}
+          {!isPrivate&&!authLoading&&vaultExists!==null&&<form onSubmit={e=>{e.preventDefault();void(vaultExists?unlockPrivate():handlePrivateImport());}} className="flex flex-wrap items-end gap-2">
             {!vaultExists&&<label className="flex flex-col gap-1">Base real (JSON)<input type="file" accept=".json,application/json" required onChange={e=>setPendingFile(e.target.files?.[0]??null)} className="max-w-xs"/></label>}
             <label className="flex flex-col gap-1">Senha do cofre<input type="password" required minLength={vaultExists?1:12} autoComplete={vaultExists?'current-password':'new-password'} value={vaultPassword} onChange={e=>setVaultPassword(e.target.value)} className="rounded border px-2 py-2 bg-white"/></label>
             {!vaultExists&&<label className="flex flex-col gap-1">Confirmar senha<input type="password" required minLength={12} autoComplete="new-password" value={vaultConfirmation} onChange={e=>setVaultConfirmation(e.target.value)} className="rounded border px-2 py-2 bg-white"/></label>}
             <button type="submit" disabled={vaultBusy} className="rounded bg-blue-700 text-white px-3 py-2 font-medium disabled:opacity-50">{vaultBusy?'Processando...':vaultExists?'Desbloquear base real':'Importar e salvar base real'}</button>
-            {vaultExists&&<button type="button" disabled={vaultBusy} className="underline px-2 py-2" onClick={deletePrivate}>Remover cópia local</button>}
+            {vaultExists&&<button type="button" disabled={vaultBusy} className="underline px-2 py-2" onClick={()=>void deletePrivate()}>Remover cópia local</button>}
           </form>}
           {vaultError&&<p role="alert" className="text-red-800">{vaultError}</p>}
           {!isPrivate&&<p>Use senha forte e guarde-a em local seguro. O cofre não é sincronizado; limpar os dados do site pode apagá-lo. Não envie o JSON ao chat do AI Studio.</p>}
-        </section>
+        </section>}
+        {authUser && <p className="px-6 py-2 text-xs bg-blue-50 no-print">Sessão institucional · cofre e Gestão V2 ficam separados. Sinalizações sensíveis não são incluídas nos indicadores gerais.</p>}
         {/* Inline Feedback Banner */}
         {toastMessage && (
           <div
@@ -404,9 +489,10 @@ function AppShell() {
 
         {/* Main Workspace Canvas */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
-          {activeView === 'dashboard' && (
+          {activeView === 'dashboard' && authUser && activeRole==='apoio_eventos' && <InstitutionalExport role={activeRole} students={dataset.students} />}
+          {activeView === 'dashboard' && !(authUser && activeRole==='apoio_eventos') && (
             <DashboardView
-              dataset={dataset}
+              dataset={viewDataset}
               activeRole={activeRole}
               classFilter={classFilter}
               onClassFilterChange={setClassFilter}
@@ -425,7 +511,7 @@ function AppShell() {
 
           {activeView === 'kanban' && activeRole !== 'apoio_eventos' && (
             <KanbanView
-              dataset={dataset}
+              dataset={viewDataset}
               activeRole={activeRole}
               onUpdateMilestoneStatus={handleUpdateMilestoneStatus}
               onSelectStudent={(student) => {
@@ -437,10 +523,11 @@ function AppShell() {
 
           {activeView === 'radar' && activeRole !== 'apoio_eventos' && (
             <RadarReportsView
-              dataset={dataset}
+              dataset={viewDataset}
               activeRole={activeRole}
               currentUserUid={currentUserUid}
               initialReportStudentId={reportStudentId}
+              institutionalMode={Boolean(authUser)}
               onSelectStudent={(student) => {
                 setDrawerOpenNewRecord(false);
                 setSelectedStudentId(student.id);
@@ -453,12 +540,12 @@ function AppShell() {
             />
           )}
 
-          {activeView === 'workspace' && activeRole !== 'apoio_eventos' && (
-            <WorkspaceV2 privateMode={isPrivate} students={dataset.students} role={activeRole} entries={workspaceEntries} onChange={setWorkspaceEntries} />
+          {activeView === 'workspace' && !authUser && activeRole !== 'apoio_eventos' && (
+            <WorkspaceV2 privateMode={isPrivate} students={viewDataset.students} role={activeRole} entries={workspaceEntries} onChange={setWorkspaceEntries} />
           )}
           {activeView === 'governance' && activeRole === 'coordenacao' && (
             <GovernanceEtlView
-              dataset={dataset}
+              dataset={viewDataset}
               activeRole={activeRole}
               onChangeRole={handleChangeRole}
             />
@@ -468,9 +555,10 @@ function AppShell() {
 
       {/* 360° Student Side Drawer */}
       <StudentDrawer360
+        key={selectedStudentId??'closed'}
         student={selectedStudent}
         openNewRecordInitially={drawerOpenNewRecord}
-        dataset={dataset}
+        dataset={viewDataset}
         activeRole={activeRole}
         currentUserName={currentUserName}
         currentUserUid={currentUserUid}
@@ -482,6 +570,7 @@ function AppShell() {
         onResolveFollowUp={handleResolveFollowUp}
         onUpdateMilestoneStatus={handleUpdateMilestoneStatus}
         onUpdateSupportStatus={handleUpdateSupportStatus}
+        onRequestPei={authUser ? fetchInstitutionalPei : undefined}
         onAuditSensitiveView={(stu, targetType, details) =>
           appendAudit('CONSULTA_DADO_SENSIVEL', targetType, stu.id, details)
         }
@@ -496,7 +585,7 @@ function AppShell() {
       {/* Global Quick Timeline Entry Modal */}
       <QuickRecordModal
         open={quickModalOpen}
-        students={dataset.students}
+        students={viewDataset.students}
         activeRole={activeRole}
         currentUserName={currentUserName}
         currentUserUid={currentUserUid}

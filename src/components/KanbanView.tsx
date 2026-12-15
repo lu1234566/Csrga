@@ -164,6 +164,7 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
               <option value="2MIN1">2MIN1 (DP)</option>
               <option value="2MIN2">2MIN2 (DP)</option>
               <option value="3MIN1">3MIN1 (DP)</option>
+              <option value="SEM_TURMA">Sem turma</option>
             </select>
 
             <div className="relative w-full sm:w-64">
@@ -246,7 +247,7 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
                           <span className="font-mono tabular-nums shrink-0">{item.nextDeadline}</span>
                         </div>
 
-                        {editable && (
+                        {editable && !item.id.startsWith('workspace:') && (
                           <div className="pt-1 flex items-center gap-1.5">
                             {prevStatus && (
                               <button

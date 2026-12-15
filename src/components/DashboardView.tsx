@@ -1,3 +1,4 @@
+import { getTodayIso } from '../lib/schoolDate';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -28,7 +29,6 @@ import {
   MILESTONE_STATUS_LABELS,
 } from '../lib/pedagogicalLogic';
 import { NORMALIZED_INTERESTS } from '../data/seed2026';
-const REFERENCE_TODAY = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 
 type QuickPreset = 'all' | 'urgent' | 'project_risk' | 'support_risk' | 'pei' | 'dietary';
 
@@ -124,7 +124,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   }, [classFilter, searchQuery, interestFilter, quickPreset]);
 
   const kpis = useMemo(
-    () => computeKpis(dataset, classFilter, activeRole, REFERENCE_TODAY),
+    () => computeKpis(dataset, classFilter, activeRole, getTodayIso()),
     [dataset, classFilter, activeRole]
   );
 
@@ -234,7 +234,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
           <div className="mt-5 pt-5 border-t border-slate-100 flex flex-col sm:flex-row gap-3">
             <div className="flex flex-wrap sm:flex-nowrap items-center gap-1 p-1 bg-slate-100 rounded-lg">
-              {(['ALL', '1MIN1', '2MIN1', '2MIN2', '3MIN1'] as const).map((code) => (
+              {(['ALL', '1MIN1', '2MIN1', '2MIN2', '3MIN1', 'SEM_TURMA'] as const).map((code) => (
                 <button
                   key={code}
                   type="button"

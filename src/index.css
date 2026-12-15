@@ -42,3 +42,16 @@
     max-width: 100% !important;
   }
 }
+
+@page {
+  size: A4;
+  margin: 15mm;
+}
+
+@media print {
+  .institutional-shell:not(:has(.institutional-print)) { display: none !important; }
+  .institutional-shell:has(.institutional-print) * { visibility: hidden; }
+  .institutional-shell .institutional-print,
+  .institutional-shell .institutional-print * { visibility: visible; }
+  .institutional-shell .institutional-print { position: absolute; inset: 0 auto auto 0; width: 100%; }
+}

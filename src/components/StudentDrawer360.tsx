@@ -1,3 +1,4 @@
+import { getTodayIso, schoolDateOffset } from '../lib/schoolDate';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Check,
@@ -12,6 +13,7 @@ import {
 import type {
   AcademicMilestone,
   HubDataset,
+  PeiRecord,
   MilestoneStatus,
   StaffRole,
   Student,
@@ -37,7 +39,6 @@ import {
   validateTimelineInput,
   VISIBILITY_LABELS,
 } from '../lib/pedagogicalLogic';
-const REFERENCE_TODAY = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 
 interface StudentDrawer360Props {
   student: Student | null;
@@ -51,6 +52,7 @@ interface StudentDrawer360Props {
   onResolveFollowUp: (recordId: string) => void;
   onUpdateMilestoneStatus: (milestoneId: string, status: MilestoneStatus) => void;
   onUpdateSupportStatus: (planId: string, status: SupportStatus) => void;
+  onRequestPei?: (studentId:string)=>Promise<PeiRecord|null>;
   onAuditSensitiveView: (student: Student, targetType: string, details: string) => void;
   onOpenFamilyReport: (studentId: string) => void;
 }
@@ -101,6 +103,7 @@ export const StudentDrawer360: React.FC<StudentDrawer360Props> = ({
   onResolveFollowUp,
   onUpdateMilestoneStatus,
   onUpdateSupportStatus,
+  onRequestPei,
   onAuditSensitiveView,
   onOpenFamilyReport,
 }) => {
@@ -109,6 +112,9 @@ export const StudentDrawer360: React.FC<StudentDrawer360Props> = ({
   const [categoryFilter, setCategoryFilter] = useState<TimelineCategory | 'ALL'>('ALL');
   const [showNewForm, setShowNewForm] = useState(false);
   const [peiRevealed, setPeiRevealed] = useState(false);
+  const [institutionalPei,setInstitutionalPei] = useState<PeiRecord|null>(null);
+  const [peiError,setPeiError] = useState('');
+  const [peiBusy,setPeiBusy] = useState(false);
 
   const allowedCategories = useMemo(
     () => getAllowedTimelineCategoriesForRole(activeRole),
@@ -120,7 +126,7 @@ export const StudentDrawer360: React.FC<StudentDrawer360Props> = ({
   );
   const [newSummary, setNewSummary] = useState('');
   const [newActionItems, setNewActionItems] = useState('');
-  const [newFollowUpDate, setNewFollowUpDate] = useState('2026-05-28');
+  const [newFollowUpDate, setNewFollowUpDate] = useState(() => schoolDateOffset(7));
   const [newVisibility, setNewVisibility] = useState<VisibilityLevel>('mentoria');
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
 
@@ -142,7 +148,7 @@ export const StudentDrawer360: React.FC<StudentDrawer360Props> = ({
 
   const studentMilestones = dataset.milestones.filter((m) => m.studentId === student.id);
   const studentSupports = dataset.supportPlans.filter((p) => p.studentId === student.id);
-  const studentPei = dataset.peiRecords[student.id];
+  const studentPei = institutionalPei ?? dataset.peiRecords[student.id];
   const studentLegacyLinks = dataset.legacyLinks.filter((l) => l.studentId === student.id);
   const visibleAlerts = dataset.alerts.filter(
     (a) => a.studentId === student.id && canViewAlert(a, activeRole)
@@ -205,7 +211,7 @@ export const StudentDrawer360: React.FC<StudentDrawer360Props> = ({
       authorUid: currentUserUid,
       authorName: currentUserName,
       category: newCategory,
-      occurredAt: REFERENCE_TODAY,
+      occurredAt: getTodayIso(),
       summary: newSummary.trim(),
       actionItems: newActionItems.trim() || 'Sem encaminhamento adicional.',
       followUpDate: newFollowUpDate,
@@ -219,7 +225,19 @@ export const StudentDrawer360: React.FC<StudentDrawer360Props> = ({
     setShowNewForm(false);
   };
 
-  const handleRevealPei = () => {
+  const handleRevealPei = async () => {
+    if (onRequestPei) {
+      if(peiBusy)return;
+      setPeiBusy(true);setPeiError('');
+      try {
+        const record=await onRequestPei(student.id);
+        setInstitutionalPei(record);
+        if(record)setPeiRevealed(true);
+        else setPeiError('Nenhum PEI disponível.');
+      } catch { setPeiError('O servidor não confirmou a consulta.'); }
+      finally {setPeiBusy(false);}
+      return;
+    }
     setPeiRevealed(true);
     onAuditSensitiveView(
       student,
@@ -280,13 +298,13 @@ export const StudentDrawer360: React.FC<StudentDrawer360Props> = ({
                   Registrar
                 </button>
               )}
-              <button
+              {!onRequestPei&&<button
                 type="button"
                 onClick={() => onOpenFamilyReport(student.id)}
                 className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap"
               >
                 Pauta PDF
-              </button>
+              </button>}
               <button
                 type="button"
                 onClick={onClose}
@@ -607,7 +625,7 @@ export const StudentDrawer360: React.FC<StudentDrawer360Props> = ({
               {/* Timeline Feed */}
               <div className="space-y-3" data-testid="student-timeline-list">
                 {visibleTimeline.map((rec) => {
-                  const overdue = isFollowUpOverdue(rec, REFERENCE_TODAY);
+                  const overdue = isFollowUpOverdue(rec, getTodayIso());
                   return (
                     <article
                       key={rec.id}
@@ -704,7 +722,7 @@ export const StudentDrawer360: React.FC<StudentDrawer360Props> = ({
                           </h4>
                         </div>
 
-                        {canEditMilestones(activeRole) ? (
+                        {canEditMilestones(activeRole) && !ms.id.startsWith('workspace:') ? (
                           <div className="shrink-0">
                             <label htmlFor={`ms-status-${ms.id}`} className="sr-only">
                               Status de {MILESTONE_TYPE_LABELS[ms.type]}
@@ -781,7 +799,7 @@ export const StudentDrawer360: React.FC<StudentDrawer360Props> = ({
                         <div>
                           <p className="text-sm font-semibold text-slate-900">{plan.subject}</p>
                           <p className="text-xs text-slate-500 font-mono tabular-nums">
-                            Frequência de exemplo: {plan.attendanceRate}% (use Sessões e frequência no V2)
+                            {plan.attendanceRecorded === false ? 'Frequência: sem sessões válidas' : plan.attendanceRecorded ? `Frequência: ${plan.attendanceRate}% pelas sessões da Gestão V2` : `Frequência de exemplo: ${plan.attendanceRate}%`}
                           </p>
                         </div>
 
@@ -815,9 +833,10 @@ export const StudentDrawer360: React.FC<StudentDrawer360Props> = ({
                 <h3 className="text-sm font-semibold text-slate-900">
                   PEI e Alertas de Cuidado (Proteção LGPD)
                 </h3>
+                {peiError&&<p role="status" className="text-xs">{peiError}</p>}
 
-                {student.hasPei ? (
-                  canViewPeiSummary(activeRole) && studentPei ? (
+                {student.hasPei || (onRequestPei && canViewPeiSummary(activeRole)) ? (
+                  canViewPeiSummary(activeRole) && (studentPei || onRequestPei) ? (
                     <div className="space-y-2">
                       {!peiRevealed ? (
                         <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -831,22 +850,23 @@ export const StudentDrawer360: React.FC<StudentDrawer360Props> = ({
                           </div>
                           <button
                             type="button"
-                            onClick={handleRevealPei}
+                            onClick={()=>void handleRevealPei()}
+                            disabled={peiBusy}
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
                           >
                             <Eye className="w-3.5 h-3.5" />
-                            Revelar PEI
+                            {peiBusy ? 'Consultando...' : 'Revelar PEI'}
                           </button>
                         </div>
                       ) : (
                         <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-2 text-xs text-slate-700">
                           <p className="font-semibold text-slate-900">
-                            Resumo do PEI (revisado em {studentPei.lastReviewDate})
+                            Resumo do PEI (revisado em {studentPei?.lastReviewDate})
                           </p>
-                          <p className="leading-relaxed">{studentPei.peiSummary}</p>
+                          <p className="leading-relaxed">{studentPei?.peiSummary}</p>
                           <p className="leading-relaxed">
                             <strong className="text-slate-900">Acomodações:</strong>{' '}
-                            {studentPei.accommodations}
+                            {studentPei?.accommodations}
                           </p>
                         </div>
                       )}

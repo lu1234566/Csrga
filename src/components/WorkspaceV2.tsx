@@ -1,3 +1,4 @@
+import { getTodayIso } from '../lib/schoolDate';
 import React, { useState } from 'react';
 import type { StaffRole, Student } from '../types/pedagogical';
 
@@ -9,7 +10,7 @@ const teachers: StaffRole[] = ['coordenacao','mentor','professor'];
 const f = (key: string, label: string, type?: Field['type'], options?: readonly string[], optional = false): Field => ({key,label,type,options,optional});
 const flow = ['Não iniciado','Em andamento','Em atenção','Concluído'];
 export const MODULES: Module[] = [
-  {id:'enrollment', title:'Matrículas e histórico', group:'Gestão', roles:coord, statuses:['Ativo','Transferido','Formado','Arquivado'], fields:[f('classCode','Turma','select',['1MIN1','2MIN1','2MIN2','3MIN1']),f('mentor','Mentor',undefined,undefined,true)]},
+  {id:'enrollment', title:'Matrículas e histórico', group:'Gestão', roles:coord, statuses:['Ativo','Transferido','Formado','Arquivado'], fields:[f('classCode','Turma','select',['1MIN1','2MIN1','2MIN2','3MIN1','SEM_TURMA']),f('mentor','Mentor',undefined,undefined,true)]},
   {id:'task', title:'Encaminhamentos', group:'Gestão', roles:teachers, statuses:['Aberto','Em andamento','Resolvido'], fields:[f('owner','Responsável'),f('deadline','Prazo','date'),f('origin','Origem / ID do registro'),f('details','Ação','textarea')]},
   {id:'meeting', title:'Mentoria e reuniões', group:'Acompanhamento', roles:mentors, statuses:['Agendada','Realizada','Cancelada'], fields:[f('kind','Categoria','select',['Mentoria','Família','College','Coordenação']),f('date','Data','date'),f('participants','Participantes'),f('notes','Ata / devolutiva','textarea')]},
   {id:'incident', title:'Ocorrências (restrito)', group:'Acompanhamento', roles:coord, statuses:['Aberta','Em acompanhamento','Resolvida'], fields:[f('date','Data','date'),f('facts','Fatos observados','textarea'),f('owner','Responsável'),f('communication','Comunicação à família','textarea',undefined,true)]},
@@ -31,7 +32,8 @@ export const MODULES: Module[] = [
 ];
 export type WorkspaceEntry = {id:string; moduleId:string; studentId:string; year:number; title:string; status:string; values:Record<string,string>; updatedAt:string};
 export function frequency(entries: WorkspaceEntry[], referralId:string) {
-  const sessions=entries.filter(e=>e.moduleId==='attendance' && e.values.referral===referralId && ['Presente','Ausente','Justificada'].includes(e.status));
+  const support=entries.find(e=>e.moduleId==='support'&&e.id===referralId);
+  const sessions=entries.filter(e=>support&&e.studentId===support.studentId&&e.year===support.year&&e.moduleId==='attendance' && e.values.referral===referralId && ['Presente','Ausente','Justificada'].includes(e.status));
   const present=sessions.filter(e=>e.status==='Presente').length;
   return {present,total:sessions.length,rate:sessions.length?Math.round(present/sessions.length*100):null};
 }
@@ -41,13 +43,13 @@ export function WorkspaceV2({privateMode=false,students,role,entries,onChange}:{
   const allowed=MODULES.filter(m=>m.roles.includes(role));
   const [selected,setSelected]=useState('task');
   const module=allowed.find(m=>m.id===selected) ?? allowed[0];
-  const [year,setYear]=useState(2027);
+  const [year,setYear]=useState(() => Number(getTodayIso().slice(0, 4)));
   const [studentFilter,setStudentFilter]=useState('');
   const [query,setQuery]=useState('');
   const [draft,setDraft]=useState<WorkspaceEntry|null>(null);
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
-  const today=new Date().toLocaleDateString('sv-SE',{timeZone:'America/Sao_Paulo'});
+  const today=getTodayIso();
   if(!module)return null;
   const all=entries.filter(e=>permitted(e.moduleId,role));
   const visible=all.filter(e=>e.moduleId===module.id && e.year===year && (!studentFilter||e.studentId===studentFilter) && (!query||[e.title,e.status,students.find(s=>s.id===e.studentId)?.fullName].join(' ').toLowerCase().includes(query.toLowerCase())));
@@ -66,7 +68,7 @@ export function WorkspaceV2({privateMode=false,students,role,entries,onChange}:{
     }
     if(module.id==='resource'){try{if(new URL(draft.values.url).protocol!=='https:')throw Error();}catch{setError('Informe uma URL HTTPS válida.');return;}}
     const next={...draft,title:draft.title.trim(),updatedAt:new Date().toISOString()};
-    onChange(prev=>[...prev.filter(e=>e.id!==next.id),next]);setDraft(null);setNotice('Registro salvo somente nesta sessão.');
+    onChange(prev=>[...prev.filter(e=>e.id!==next.id),next]);setDraft(null);setNotice(privateMode?'Registro atualizado. Salve as alterações no cofre.':'Registro salvo somente nesta sessão.');
   }
   const promotion=(student:Student)=>{
     if(role!=='coordenacao')return;
@@ -77,19 +79,19 @@ export function WorkspaceV2({privateMode=false,students,role,entries,onChange}:{
     setDraft({id:crypto.randomUUID(),moduleId:'enrollment',studentId:student.id,year,title:'Matrícula '+year,status:'Ativo',values:{classCode:nextClass},updatedAt:''});
   };
   function exportCsv(){
-    if(!['enrollment','club','olympiad','project'].includes(module.id))return;
+    if(privateMode || !['enrollment','club','olympiad','project'].includes(module.id))return;
     const cell=(s:string)=>'"'+(/^[=+\-@\t\r\n]/.test(s.trimStart())?"'"+s:s).replaceAll('"','""')+'"';
     const rows=[['Estudante','Ano','Título','Status'],...visible.map(e=>[students.find(s=>s.id===e.studentId)?.fullName??'',String(e.year),e.title,e.status])];
     const url=URL.createObjectURL(new Blob(['\uFEFF'+rows.map(r=>r.map(cell).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='demo-'+module.id+'-'+year+'.csv';a.click();URL.revokeObjectURL(url);
   }
   return <section className="space-y-5">
-    <header><h1 className="text-2xl font-bold">Gestão pedagógica V2</h1><p className="text-sm text-slate-600">{privateMode ? 'Sessão local com os nomes reais. Use Salvar alterações no topo para gravar no cofre local. Não há sincronização.' : 'Ambiente fictício, independente da base legada. Não insira dados reais. Alterações se perdem ao recarregar.'}</p></header>
+    <header><h1 className="text-2xl font-bold">Gestão pedagógica V2</h1><p className="text-sm text-slate-600">{privateMode ? 'Sessão local com os nomes reais. Use Salvar alterações no topo para gravar no cofre local. Não há sincronização.' : 'Ambiente fictício. Registros do ano da matrícula aparecem também no painel e na Ficha 360°. Não insira dados reais. Alterações se perdem ao recarregar.'}</p></header>
     <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">{[['Ano',year],['Registros acessíveis',all.filter(e=>e.year===year).length],['Prazos vencidos',late]].map(([label,value])=><div key={label} className="rounded-xl border bg-white p-4"><div className="text-xs text-slate-500">{label}</div><strong className="text-xl">{value}</strong></div>)}</div>
     <div className="grid lg:grid-cols-[230px_1fr] gap-4">
       <nav className="rounded-xl border bg-white p-3 space-y-4" aria-label="Módulos V2">{Array.from(new Set(allowed.map(m=>m.group))).map(group=><div key={group}><div className="text-xs font-semibold text-slate-500 mb-2">{group}</div>{allowed.filter(m=>m.group===group).map(m=><button key={m.id} type="button" className={'block w-full text-left rounded p-2 text-sm '+(module.id===m.id?'bg-blue-100 text-blue-900':'hover:bg-slate-100')} onClick={()=>{setSelected(m.id);setDraft(null);setError('');setNotice('');}}>{m.title}</button>)}</div>)}</nav>
       <div className="rounded-xl border bg-white p-4 space-y-4 min-w-0">
         <div className="flex flex-wrap justify-between gap-2"><h2 className="text-lg font-semibold">{module.title}</h2><button className="rounded-lg bg-blue-700 text-white px-3 py-2 text-sm" onClick={start}>+ Novo registro</button></div>
-        <div className="grid sm:grid-cols-3 gap-2"><label className="text-xs">Ano<select className={inputClass} value={year} onChange={e=>{setYear(Number(e.target.value));setDraft(null);}}>{Array.from({length:10},(_,i)=>2026+i).map(y=><option key={y}>{y}</option>)}</select></label><label className="text-xs">Estudante<select className={inputClass} value={studentFilter} onChange={e=>{setStudentFilter(e.target.value);setDraft(null);}}><option value="">Todos</option>{students.map(s=><option value={s.id} key={s.id}>{s.fullName}</option>)}</select></label><label className="text-xs">Buscar<input className={inputClass} value={query} onChange={e=>setQuery(e.target.value)}/></label></div>
+        <div className="grid sm:grid-cols-3 gap-2"><label className="text-xs">Ano<select className={inputClass} value={year} onChange={e=>{setYear(Number(e.target.value));setDraft(null);}}>{Array.from({length:10},(_,i)=>Math.min(2026,year)+i).concat(year).filter((y,i,a)=>a.indexOf(y)===i).sort((a,b)=>a-b).map(y=><option key={y}>{y}</option>)}</select></label><label className="text-xs">Estudante<select className={inputClass} value={studentFilter} onChange={e=>{setStudentFilter(e.target.value);setDraft(null);}}><option value="">Todos</option>{students.map(s=><option value={s.id} key={s.id}>{s.fullName}</option>)}</select></label><label className="text-xs">Buscar<input className={inputClass} value={query} onChange={e=>setQuery(e.target.value)}/></label></div>
         {module.id==='enrollment'&&studentFilter&&<div className="rounded bg-slate-50 p-3 text-sm"><strong>Histórico individual</strong>{students.filter(s=>s.id===studentFilter).map(s=><div key={s.id}>{s.academicYear} — {s.classCode} (base demonstrativa)</div>)}{entries.filter(e=>e.moduleId==='enrollment'&&e.studentId===studentFilter).sort((a,b)=>a.year-b.year).map(e=><div key={e.id}>{e.year} — {e.values.classCode} · {e.status}</div>)}<button className="text-blue-700 underline mt-2" onClick={()=>{const s=students.find(s=>s.id===studentFilter);if(s)promotion(s);}}>Preparar promoção para {year}</button></div>}
         {module.id==='support'&&<p className="text-xs text-slate-500">A frequência é calculada pelas sessões registradas, nunca pelo status da convocação. Ausências justificadas integram o denominador; canceladas não.</p>}
         {notice&&<p role="status" className="text-sm text-blue-800">{notice}</p>}
@@ -100,7 +102,7 @@ export function WorkspaceV2({privateMode=false,students,role,entries,onChange}:{
           {module.fields.map(field=>{const value=draft.values[field.key]??'';const change=(v:string)=>setDraft({...draft,values:{...draft.values,[field.key]:v}});return <label key={field.key} className="block text-sm">{field.label}{field.optional?' (opcional)':''}{field.type==='textarea'?<textarea required={!field.optional} maxLength={2500} className={inputClass} value={value} onChange={e=>change(e.target.value)}/>:field.type==='select'?<select required={!field.optional} className={inputClass} value={value} onChange={e=>change(e.target.value)}><option value="">Selecione</option>{field.options?.map(o=><option key={o}>{o}</option>)}</select>:field.key==='referral'?<select required className={inputClass} value={value} onChange={e=>change(e.target.value)}><option value="">Selecione a indicação</option>{entries.filter(e=>e.moduleId==='support'&&e.studentId===draft.studentId&&e.year===draft.year).map(e=><option key={e.id} value={e.id}>{e.title} — {e.values.subject}</option>)}</select>:<input required={!field.optional} type={field.type==='date'?'date':'text'} maxLength={500} className={inputClass} value={value} onChange={e=>change(e.target.value)}/>}</label>;})}
           {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}<div className="flex gap-3"><button type="submit" className="rounded bg-blue-700 text-white px-4 py-2 text-sm">Salvar</button><button type="button" className="text-sm" onClick={()=>{setDraft(null);setError('');}}>Cancelar</button></div>
         </form>}
-        <div className="flex gap-3 flex-wrap">{['enrollment','club','olympiad','project'].includes(module.id)&&<button className="text-sm text-blue-700 underline" onClick={exportCsv}>Exportar resumo CSV</button>}<span className="text-sm text-slate-500">{visible.length} registros</span></div>
+        <div className="flex gap-3 flex-wrap">{!privateMode&&['enrollment','club','olympiad','project'].includes(module.id)&&<button className="text-sm text-blue-700 underline" onClick={exportCsv}>Exportar resumo CSV</button>}<span className="text-sm text-slate-500">{visible.length} registros</span></div>
         {!visible.length&&<p className="text-sm p-5 bg-slate-50 rounded">Nenhum registro neste filtro. Crie um registro para experimentar o fluxo.</p>}
         {visible.map(e=><article key={e.id} className="border rounded-lg p-3 space-y-2"><div className="flex justify-between gap-2"><div><strong>{e.title}</strong><p className="text-xs text-slate-500">{students.find(s=>s.id===e.studentId)?.fullName} · {e.status} · {e.year}</p></div><button className="text-blue-700 text-sm" onClick={()=>{setDraft({...e,values:{...e.values}});setError('');}}>Editar</button></div><dl className="grid sm:grid-cols-2 gap-2">{module.fields.filter(f=>e.values[f.key]).map(f=><div key={f.key}><dt className="text-xs text-slate-500">{f.label}</dt><dd className="text-sm whitespace-pre-wrap break-words">{e.values[f.key]}</dd></div>)}</dl>{module.id==='support'&&(()=>{const a=frequency(entries,e.id);return <p className="text-sm font-medium">Frequência: {a.rate===null?'Sem sessões':a.rate+'% ('+a.present+'/'+a.total+')'}</p>;})()}<div className="text-xs text-slate-400 break-all">ID: {e.id}</div></article>)}
       </div>

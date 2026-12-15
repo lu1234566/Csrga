@@ -27,6 +27,7 @@ interface SidebarProps {
   privateMode?: boolean;
   authUser: User | null;
   authLoading: boolean;
+  canSignIn?:boolean;
   onSignIn: () => void;
   onSignOut: () => void;
   mobileOpen: boolean;
@@ -62,6 +63,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   privateMode = false,
   authUser,
   authLoading,
+  canSignIn=false,
   onSignIn,
   onSignOut,
   mobileOpen,
@@ -78,16 +80,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
   };
 
   const content = (
-    <div className="flex flex-col h-full bg-white border-r border-slate-200 w-64 shrink-0">
+    <div className="flex flex-col h-full bg-[#102741] border-r border-slate-700 w-64 shrink-0">
       <div className="h-16 px-5 flex items-center justify-between border-b border-slate-200">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div
-            aria-hidden="true"
-            className="w-8 h-8 rounded-lg bg-blue-700 text-white font-display font-bold text-xs flex items-center justify-center shrink-0"
-          >
-            M3
-          </div>
-          <span className="text-base font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0">
+          <img src="/brand/positivo-internacional.jpg" alt="Colégio Positivo Internacional" className="w-10 h-10 rounded-lg object-contain bg-white shrink-0" />
+          <span className="text-base font-bold tracking-tight text-white whitespace-nowrap shrink-0">
             Mentoria360
           </span>
         </div>
@@ -95,7 +92,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           type="button"
           onClick={onCloseMobile}
           aria-label="Fechar menu lateral"
-          className="lg:hidden p-2 -mr-2 text-slate-500 hover:text-slate-900 rounded-lg"
+          className="lg:hidden p-2 -mr-2 text-slate-300 hover:text-white rounded-lg"
         >
           <X className="w-5 h-5" />
         </button>
@@ -107,6 +104,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           const isActive = activeView === item.id;
           const disabledForEvents = (isEventsOnly && item.id !== 'dashboard') || (item.id === 'governance' && activeRole !== 'coordenacao');
           const count = getCountForItem(item.id);
+          if (authUser && item.id === 'workspace') return null;
 
           return (
             <button
@@ -123,7 +121,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   ? 'bg-blue-50 text-blue-800'
                   : disabledForEvents
                     ? 'text-slate-300 cursor-not-allowed'
-                    : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                    : 'text-slate-100 hover:bg-slate-700 hover:text-white'
               }`}
             >
               <div className="flex items-center gap-3 min-w-0">
@@ -153,9 +151,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     isActive
                       ? 'text-blue-800 font-semibold'
                       : item.id === 'radar' && count > 0
-                        ? 'text-red-700 font-medium'
+                        ? 'text-rose-300 font-medium'
                         : item.id === 'kanban' && count > 0
-                          ? 'text-amber-700 font-medium'
+                          ? 'text-amber-300 font-medium'
                           : 'text-slate-400'
                   }`}
                 >
@@ -179,11 +177,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
             htmlFor="role-switcher"
             className="block text-xs font-semibold text-slate-700 mb-1.5"
           >
-            {privateMode ? 'Sessão local privada (sem autenticação)' : 'Simulação de perfil (não é autenticação)'}
+            {authUser ? 'Perfil institucional' : privateMode ? 'Sessão local privada (sem autenticação)' : 'Simulação de perfil (não é autenticação)'}
           </label>
           <select
             id="role-switcher"
-            disabled={privateMode}
+            disabled={privateMode||Boolean(authUser)||authLoading}
             value={activeRole}
             onChange={(e) => onChangeRole(e.target.value as StaffRole)}
             className="w-full px-2.5 py-2 text-xs font-medium text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent"
@@ -220,12 +218,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
           ) : (
             <button
               type="button"
-              disabled={true}
+              disabled={!canSignIn||authLoading}
               onClick={onSignIn}
               className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-800 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg transition-colors whitespace-nowrap disabled:opacity-50"
             >
               <LogIn className="w-3.5 h-3.5" />
-              {authLoading ? 'Conectando...' : 'Google indisponível na demonstração'}
+              {authLoading ? 'Conectando...' : canSignIn ? 'Entrar com Google institucional' : 'Google indisponível neste modo'}
             </button>
           )}
         </div>

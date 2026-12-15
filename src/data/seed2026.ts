@@ -170,7 +170,6 @@ const LEGACY_CATEGORIES: LegacyLink['category'][] = [
   'PEI',
 ];
 
-export const REFERENCE_TODAY = '2026-05-18';
 
 function createClassDistribution(): { classCode: ClassCode; count: number; stage: 'MYP' | 'DP'; legacyDocs: number }[] {
   return [
@@ -218,7 +217,7 @@ export function generateSeedDataset2026(): HubDataset {
       const lastName2 = LAST_NAMES[(idx * 7 + 11) % LAST_NAMES.length];
       const fullName = `${firstName} ${lastName1}${idx % 3 === 0 ? ` ${lastName2}` : ''}`;
       const emailSlug = `${firstName.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')}.${raCode.toLowerCase()}`;
-      const institutionalEmail = `${emailSlug}@colegioib.edu.br`;
+      const institutionalEmail = `${emailSlug}@example.invalid`;
 
       const interest1 = NORMALIZED_INTERESTS[idx % NORMALIZED_INTERESTS.length];
       const interest2 = NORMALIZED_INTERESTS[(idx * 3 + 2) % NORMALIZED_INTERESTS.length];
@@ -609,157 +608,3 @@ export function generateSeedDataset2026(): HubDataset {
     etlAnomalies,
   };
 }
-
-export const SUPABASE_SQL_SCHEMA = `-- Mentoria360 — Schema Relacional PostgreSQL / Supabase (com RLS LGPD)
-CREATE TYPE program_stage AS ENUM ('MYP', 'DP');
-CREATE TYPE staff_role AS ENUM ('coordenacao', 'mentor', 'professor', 'apoio_eventos');
-CREATE TYPE milestone_type AS ENUM ('personal_project', 'cas', 'extended_essay');
-CREATE TYPE milestone_status AS ENUM ('nao_iniciado', 'tema_definido', 'em_andamento', 'atencao', 'concluido');
-CREATE TYPE support_status AS ENUM ('convocado', 'voluntario', 'nao_frequenta', 'concluido');
-CREATE TYPE timeline_category AS ENUM ('mentor_chat', 'family_meeting', 'college_meeting', 'class_council', 'incident', 'observation');
-CREATE TYPE visibility_level AS ENUM ('geral', 'mentoria', 'restrito_coordenacao');
-
-CREATE TABLE classes (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  code TEXT UNIQUE NOT NULL CHECK (code IN ('1MIN1', '2MIN1', '2MIN2', '3MIN1')),
-  program_stage program_stage NOT NULL,
-  lead_mentor_id UUID,
-  academic_year INT NOT NULL DEFAULT 2026
-);
-
-CREATE TABLE students (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  ra_code TEXT UNIQUE NOT NULL,
-  full_name TEXT NOT NULL,
-  institutional_email TEXT UNIQUE NOT NULL,
-  class_id UUID NOT NULL REFERENCES classes(id),
-  academic_year INT NOT NULL DEFAULT 2026,
-  status TEXT NOT NULL DEFAULT 'ativo' CHECK (status IN ('ativo', 'transferido')),
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE TABLE academic_milestones (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  student_id UUID NOT NULL REFERENCES students(id) ON DELETE CASCADE,
-  type milestone_type NOT NULL,
-  subject_area TEXT,
-  title_or_topic TEXT,
-  supervisor_name TEXT,
-  stage_status milestone_status NOT NULL DEFAULT 'nao_iniciado',
-  next_deadline DATE,
-  notes TEXT,
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE TABLE support_plans (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  student_id UUID NOT NULL REFERENCES students(id) ON DELETE CASCADE,
-  subject TEXT NOT NULL,
-  status support_status NOT NULL,
-  has_pei BOOLEAN NOT NULL DEFAULT false,
-  pei_summary TEXT, -- Isolado via política RLS / view restrita
-  legacy_doc_url TEXT
-);
-
-CREATE TABLE timeline_records (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  student_id UUID NOT NULL REFERENCES students(id) ON DELETE CASCADE,
-  author_id UUID NOT NULL,
-  category timeline_category NOT NULL,
-  occurred_at DATE NOT NULL DEFAULT CURRENT_DATE,
-  summary TEXT NOT NULL,
-  action_items TEXT,
-  follow_up_date DATE,
-  follow_up_status TEXT NOT NULL DEFAULT 'aberto' CHECK (follow_up_status IN ('aberto', 'em_progresso', 'resolvido')),
-  visibility_level visibility_level NOT NULL DEFAULT 'mentoria',
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE TABLE health_and_care_alerts (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  student_id UUID NOT NULL REFERENCES students(id) ON DELETE CASCADE,
-  alert_type TEXT NOT NULL CHECK (alert_type IN ('alergia_alimentar', 'restricao_religiosa', 'acompanhamento_especial', 'alerta_emocional')),
-  description TEXT NOT NULL,
-  severity TEXT NOT NULL CHECK (severity IN ('info', 'atencao', 'critico')),
-  visibility_level visibility_level NOT NULL DEFAULT 'geral'
-);
-
-CREATE TABLE legacy_links (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  student_id UUID NOT NULL REFERENCES students(id) ON DELETE CASCADE,
-  category TEXT NOT NULL,
-  google_doc_url TEXT NOT NULL,
-  migrated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE TABLE audit_logs (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  actor_id UUID NOT NULL,
-  actor_role staff_role NOT NULL,
-  action TEXT NOT NULL,
-  target_table TEXT NOT NULL,
-  target_id TEXT NOT NULL,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
--- Ativar Row Level Security (RLS) em todas as tabelas sensíveis
-ALTER TABLE students ENABLE ROW LEVEL SECURITY;
-ALTER TABLE timeline_records ENABLE ROW LEVEL SECURITY;
-ALTER TABLE support_plans ENABLE ROW LEVEL SECURITY;
-ALTER TABLE health_and_care_alerts ENABLE ROW LEVEL SECURITY;
-ALTER TABLE audit_logs ENABLE ROW LEVEL SECURITY;
-`;
-
-export const PYTHON_ETL_SCRIPT = `"""
-Mentoria360 — Script ETL de Saneamento e Auditoria das 3 Planilhas 2026
-Extrai 93 estudantes, 92 chaves mailto: (RA) e 426 hiperlinks do Google Docs.
-"""
-import re
-import openpyxl
-from pathlib import Path
-
-TAXONOMY_FIXES = {
-    "moda": "Moda & Design",
-    "fashion": "Moda & Design",
-    "commnications": "Comunicação",
-    "communications": "Comunicação",
-    "achitecture": "Arquitetura",
-    "architecture": "Arquitetura",
-}
-
-def extract_ra_from_mailto(hyperlink: str | None) -> tuple[str | None, str | None]:
-    if not hyperlink or not hyperlink.lower().startswith("mailto:"):
-        return None, None
-    email = hyperlink.replace("mailto:", "").strip()
-    match = re.search(r"(ra\\d+)", email, re.IGNORECASE)
-    return (match.group(1).upper() if match else None), email
-
-def normalize_interest(raw_value: str) -> str:
-    key = raw_value.strip().lower()
-    return TAXONOMY_FIXES.get(key, raw_value.strip())
-
-def audit_workbook(path: Path, class_code: str) -> dict:
-    wb = openpyxl.load_workbook(path, data_only=False)
-    ws = wb.active
-    students, legacy_links, anomalies = [], [], []
-
-    for row_idx in range(2, ws.max_row + 1):
-        name_cell = ws.cell(row=row_idx, column=1)
-        if not name_cell.value:
-            continue
-        href = name_cell.hyperlink.target if name_cell.hyperlink else None
-        ra, email = extract_ra_from_mailto(href)
-        if not ra:
-            anomalies.append({"sheet": path.name, "cell": f"A{row_idx}", "issue": "Falta mailto:/RA"})
-        students.append({"ra_code": ra, "full_name": str(name_cell.value).strip(), "email": email, "class_code": class_code})
-
-        for col_idx in range(2, ws.max_column + 1):
-            cell = ws.cell(row=row_idx, column=col_idx)
-            if cell.hyperlink and "docs.google.com" in cell.hyperlink.target:
-                legacy_links.append({
-                    "student": name_cell.value,
-                    "column": ws.cell(row=1, column=col_idx).value,
-                    "url": cell.hyperlink.target,
-                })
-    return {"students": students, "legacy_links": legacy_links, "anomalies": anomalies}
-`;
