@@ -15,7 +15,7 @@ interface Props {
   onLogReportExport:(title:string,targetId:string)=>void;
 }
 
-const control = 'rounded border border-slate-300 bg-white px-2.5 py-2 text-sm';
+const control = 'min-w-0 max-w-full rounded border border-slate-300 bg-white px-2.5 py-2 text-sm';
 const button = 'inline-flex items-center justify-center gap-2 rounded-lg bg-[#193c35] px-3 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-45';
 const fold = (value:string)=>value.normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase();
 const classLabel = (code:string)=>code==='SEM_TURMA'?'Sem turma':code;
@@ -92,7 +92,7 @@ export function StudentMeetingReports({dataset,role,student,scope='ALL',mode='bo
     }
   }
   return <>
-    <div className="px-5 py-5 border-b border-slate-200 bg-[#f7f5ed] space-y-5 no-print">
+    <div className="report-settings px-4 sm:px-5 py-5 border-b border-slate-200 bg-[#f7f5ed] space-y-5 no-print">
       <fieldset disabled={busy} className="space-y-3">
         <legend className="font-semibold text-[#193c35]">Preparar a reunião</legend>
         <div className="flex flex-wrap items-end gap-3">
@@ -172,8 +172,9 @@ export function StudentMeetingReports({dataset,role,student,scope='ALL',mode='bo
       {status&&<p role="status" className="text-xs font-medium text-emerald-800">{status}</p>}
       {error&&<p role="alert" className="text-xs font-semibold text-red-800">{error}</p>}
     </div>
-    {mode!=='batch'&&!badRange&&<article className="px-5 py-6 sm:px-8 space-y-5" aria-label="Prévia do relatório individual">
+    {mode!=='batch'&&!badRange&&<article className="report-preview px-4 py-6 sm:px-8 space-y-5" aria-label="Prévia do relatório individual">
       <header className="border-b border-slate-200 pb-4">
+        <img src="/brand/positivo-internacional.jpg" alt="Colégio Positivo Internacional" className="w-16 h-16 object-contain mb-3" />
         <p className="text-xs font-semibold text-[#466457]">{report.mode}</p>
         <h3 className="text-2xl font-semibold mt-1">{report.name}</h3>
         <p className="text-sm text-slate-700">{report.title} · {report.subtitle}</p>
@@ -187,6 +188,7 @@ export function StudentMeetingReports({dataset,role,student,scope='ALL',mode='bo
             {row.detail&&<dd className="text-sm text-slate-700 whitespace-pre-line">{row.detail}</dd>}
           </div>)}</dl> : <p className="text-sm text-slate-600">{section.empty}</p>}
       </section>)}
+      <section className="space-y-3"><h4 className="font-semibold text-[#18354f]">Assinaturas e ciência</h4><p className="text-sm">Data da reunião: ____ / ____ / ________</p><div className="grid sm:grid-cols-2 gap-8 pt-5">{(safeAudience==='family'?['Responsável pelo estudante','Representante da escola']:['Responsável pelo acompanhamento','Coordenação / orientação']).map(label=><div key={label} className="border-t border-slate-400 pt-2 text-xs">{label}</div>)}</div></section>
     </article>}
   </>;
 }

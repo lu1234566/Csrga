@@ -95,10 +95,10 @@ export function buildMeetingReport({dataset,student,role,audience,period,approve
     }))},
     { title:'Encaminhamentos em aberto', empty:staff?'Nenhum encaminhamento aberto elegível.':'Nenhum encaminhamento aberto selecionado para esta pauta.', rows:open.map(r=>({
       label:`${TIMELINE_CATEGORY_LABELS[r.category]} · ${dueState(r)} · ${statuses[r.followUpStatus]}`,
-      detail:`${r.actionItems?.trim()||'Ação não informada'}\nPrazo: ${date(r.followUpDate)}${author(r)}`,
+      detail:`Data do relato: ${date(r.occurredAt)}\n${r.actionItems?.trim()||'Ação não informada'}\nPrazo: ${date(r.followUpDate)}${author(r)}`,
     }))},
     { title:'Histórico no período', empty:staff?'Nenhum registro pedagógico elegível no período.':'Nenhum registro selecionado para esta pauta.', rows:chronological.map(r=>({
-      label:`${date(r.occurredAt)} · ${TIMELINE_CATEGORY_LABELS[r.category]}${author(r)}`,
+      label:`Data do relato: ${date(r.occurredAt)} · ${TIMELINE_CATEGORY_LABELS[r.category]}${author(r)}`,
       detail:r.summary + (r.actionItems?.trim()?`\nCombinado: ${r.actionItems}\nSituação: ${statuses[r.followUpStatus]} · Prazo: ${date(r.followUpDate)}`:''),
     }))},
     { title:'Para registrar durante a reunião', rows:[
@@ -108,13 +108,19 @@ export function buildMeetingReport({dataset,student,role,audience,period,approve
     ]},
   ];
 
+  if(staff && dataset.sourceMode==='local'){
+    const references=dataset.legacyLinks.filter(link=>link.studentId===student.id);
+    if(references.length)sections.splice(sections.length-1,0,{title:'Documentos vinculados (conteúdo não verificado)',rows:references.map(link=>({
+      label:link.category,detail:'Referência registrada na ficha. Data e conteúdo do relato precisam ser conferidos no documento original.',
+    }))});
+  }
   if(source){
     const rows=(dataset.sourceRows??[]).filter(row=>row.studentId===student.id);
     const origin:ReportSection = {
       title:'Origem integral · campos vinculados',
       empty:'Nenhum campo de planilha vinculado a este estudante.',
       rows:[
-        {label:'Como ler este anexo',detail:'Os valores são transcritos da origem. Vínculos mostram referências, não conteúdo dos documentos nem autorização de acesso. Campos não atribuídos ou em revisão ficam separados deste relatório.'},
+        {label:'Como ler este anexo',detail:'Os valores são transcritos da origem. Vínculos mostram referências, não conteúdo dos documentos nem autorização de acesso. Datas ausentes nos campos da planilha não foram inferidas. Campos não atribuídos ou em revisão ficam separados deste relatório.'},
         ...rows.flatMap(row=>row.fields.map(field=>({label:`${field.label} · ${row.sheet} · ${field.cell}`,
           detail:[field.value||'Sem valor textual',sourceLink(field.link)&&'Vínculo: '+sourceLink(field.link),
             field.comment?.text&&'Comentário de origem: '+field.comment.text,

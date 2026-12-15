@@ -256,3 +256,23 @@
 .page-heading h1 { font-size:1.5rem; font-weight:700; color:#18354f; }
 .page-heading p { font-size:.85rem; color:#526477; }
 @media(max-width:480px){.class-home-brand{display:none}.class-home-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.class-home-tile{padding:12px;min-height:130px}.class-home-tile strong{font-size:1.25rem}.class-home-tile>span:not(.class-home-tile-icon){font-size:.72rem}.class-context-tabs{margin-left:0}}
+
+/* Mobile: maintain identical workflows with a card-first directory and touch-friendly controls. */
+@media (max-width:767px) {
+  .mentoria-shell main { padding:12px; min-width:0; }
+  .mentoria-shell header.mentoria-top { height:auto; min-height:60px; gap:8px; padding:8px 12px; }
+  .mentoria-shell .class-context { gap:8px; padding:8px; }
+  .class-context-tabs { width:100%; margin-left:0; }
+  .class-context-tabs button { flex:1; min-height:44px; }
+  .mentoria-shell .class-home-search input { font-size:16px; }
+  .mentoria-shell button:not([role=tab]), .mentoria-shell select { min-height:40px; }
+  .class-home-shortcuts { grid-template-columns:minmax(0,1fr); }
+  .report-settings fieldset { min-width:0; }
+  .report-settings label { min-width:0; max-width:100%; }
+  .report-settings input:not([type=checkbox]), .report-settings select { min-height:44px; font-size:16px; max-width:100%; }
+  .report-settings button { width:100%; min-height:44px; }
+  .report-preview { overflow-wrap:anywhere; }
+  .mentoria-shell .vault-controls form { max-width:100%; }
+  .mentoria-shell .vault-controls input { max-width:100%; }
+  .mentoria-shell [role=dialog] { overscroll-behavior:contain; }
+}

@@ -73,6 +73,7 @@ class BuildTest(unittest.TestCase):
         data = build(inv, review, "test")["dataset"]
         self.assertEqual(len(data["students"]), 1)
         self.assertEqual(data["students"][0]["institutionalEmail"], "")
+        self.assertEqual(data["students"][0]["areasOfInterest"], ["Astronomia"])
         self.assertIn("Astronomia", json.dumps(data["sourceRows"]))
         self.assertEqual(data["sourceInfo"]["sourcePolicy"], "separated-v1")
 

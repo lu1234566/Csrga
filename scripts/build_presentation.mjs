@@ -32,6 +32,7 @@ try {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="icon" type="image/jpeg" href="data:image/jpeg;base64,${assets[2].toString('base64')}">
 <title>Mentoria360 | Demonstração para a coordenação</title>
 <style>${css}</style>
 </head>

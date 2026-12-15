@@ -48,3 +48,22 @@ test('coordenação baixa turma inteira e pode escolher nomes de turmas diferent
   await expect(page.getByText('Exportar uma turma ou escolher estudantes',{exact:true})).toHaveCount(0);
   expect(await page.getByLabel('Destino do relatório').locator('option').allTextContents()).toEqual(['Família · pauta revisada']);
 });
+
+test('celular: prévia institucional, data, assinatura e PDF sem rolagem horizontal', async ({page})=>{
+  await page.setViewportSize({width:360,height:800});
+  await page.goto('/?apresentacao=1');
+  await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href','/brand/positivo-internacional.jpg');
+  await page.getByRole('button',{name:'2. Ficha 360°'}).click();
+  await page.getByRole('dialog').getByRole('button',{name:'Relatório PDF'}).click();
+  const preview=page.getByRole('article',{name:'Prévia do relatório individual'});
+  await expect(preview.getByRole('img',{name:'Colégio Positivo Internacional'})).toBeVisible();
+  await page.getByText(/Revisar registros para a família/).click();
+  await page.getByRole('checkbox',{name:/Falta definir o que vai entregar/}).check();
+  await expect(preview.getByText(/Data do relato:/).first()).toBeVisible();
+  await expect(preview.getByRole('heading',{name:'Assinaturas e ciência'})).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(360);
+  const pending=page.waitForEvent('download');
+  await page.getByRole('button',{name:'Baixar PDF individual'}).click();
+  const file=await pending;
+  expect((await PDFDocument.load(await readFile((await file.path())!))).getPageCount()).toBeGreaterThan(0);
+});

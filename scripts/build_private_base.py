@@ -127,6 +127,16 @@ def build(inventory, review, inventory_digest, year=2026):
                     rows.append(dict(studentId=sid, sheet=label, row=number, fields=assigned))
                 if isolated:
                     resources.append(dict(studentId=None, sheet=label, row=number, fields=isolated))
+    # Copy only the explicit, non-linked academic profile columns, without interpreting free text.
+    profile_labels = {"area de interesse": "areasOfInterest", "interesse": "areasOfInterest",
+                      "clubs extra c": "clubs", "olimpiadas de conhecimento": "olympiads"}
+    student_by_id = {student["id"]: student for student in students}
+    for row in rows:
+        student = student_by_id[row["studentId"]]
+        for field in row["fields"]:
+            target = profile_labels.get(normalize(field["label"]))
+            if target and field["value"] and not field["link"] and field["value"] not in student[target]:
+                student[target].append(field["value"])
     byclass = Counter(x["classCode"] for x in links)
     anomalies = [dict(id=ident(*k), sourceSheet=k[0] + " / " + k[1], cellRef=k[2],
                       category=("Hiperlink" if any(part in k[3] for part in ("link", "document", "mailto"))

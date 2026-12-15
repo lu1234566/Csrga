@@ -120,7 +120,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [interestFilter, setInterestFilter] = useState<string>('ALL');
   const [quickPreset, setQuickPreset] = useState<QuickPreset>('all');
-  const [viewMode, setViewMode] = useState<'table' | 'cards'>('table');
+  const [viewMode, setViewMode] = useState<'table' | 'cards'>(()=>window.matchMedia('(max-width: 767px)').matches?'cards':'table');
   const [visibleLimit, setVisibleLimit] = useState(20);
 
   useEffect(() => {
