@@ -642,7 +642,7 @@ function AppShell({initialPrivateDataset,onCloseLink}:{initialPrivateDataset?:Hu
           )}
 
           {activeView === 'workspace' && !authUser && activeRole !== 'apoio_eventos' && (
-            <WorkspaceV2 key={classFilter+'-'+activeRole} privateMode={isPrivate} students={scopedDataset.students} role={activeRole} entries={workspaceEntries} onChange={setWorkspaceEntries} />
+            <WorkspaceV2 key={classFilter+'-'+activeRole} privateMode={isPrivate} linkMode={privateLinkMode} students={scopedDataset.students} role={activeRole} entries={workspaceEntries} onChange={setWorkspaceEntries} />
           )}
           {activeView === 'governance' && activeRole === 'coordenacao' && (
             <GovernanceEtlView

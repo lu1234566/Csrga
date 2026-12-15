@@ -67,10 +67,44 @@ test('professor não ganha PEI por troca de papel; eventos tem somente a listage
   await expect(mainNav(page,'Governança')).toHaveCount(0);
   await mainNav(page,'Gestão V2').click();
   await expect(moduleNav(page,'Planos individualizados (restrito)')).toHaveCount(0);
+  await expect(moduleNav(page,'College Counseling')).toHaveCount(0);
   await expect(moduleNav(page,'Conselho de Classe')).toBeVisible();
   await page.locator('#role-switcher').selectOption('apoio_eventos');
   await expect(mainNav(page,'Gestão V2')).toHaveCount(0);
   await expect(mainNav(page,'Central de Projetos')).toHaveCount(0);
   await expect(mainNav(page,'Estudantes')).toHaveAttribute('aria-current','page');
   await expect(page.getByRole('heading',{name:/restrições alimentares/i})).toBeVisible();
+});
+
+test('College overview: mentor edits SAT once, adds university targets and sees gap on mobile',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/');
+  // Switch role using desktop layout, then validate the mobile overview.
+  await page.setViewportSize({width:1280,height:900});
+  await page.locator('#role-switcher').selectOption('mentor');
+  await mainNav(page,'Gestão V2').click();
+  await moduleNav(page,'College Counseling').click();
+  const overview=page.getByRole('region',{name:'Overview College Counseling'});
+  await expect(overview).toBeVisible();
+  const student=overview.locator('article').first();
+  await student.getByRole('button',{name:/Editar SAT de/}).click();
+  await student.getByLabel('SAT obtido').fill('1300');
+  await student.getByRole('button',{name:'Salvar SAT'}).click();
+  await student.getByRole('button',{name:'Adicionar universidade'}).click();
+  await form(page).getByLabel('Título').fill('Candidatura fictícia');
+  await form(page).getByLabel('Universidade',{exact:true}).fill('Universidade Exemplo');
+  await form(page).getByLabel('País',{exact:true}).fill('País fictício');
+  await form(page).getByLabel('Curso',{exact:true}).fill('Engenharia');
+  await form(page).getByLabel(/SAT ideal/).fill('1450');
+  await form(page).getByRole('button',{name:'Salvar',exact:true}).click();
+  await page.getByRole('button',{name:'Overview',exact:true}).click();
+  await page.setViewportSize({width:390,height:844});
+  await expect(student).toContainText('Universidade Exemplo');
+  await expect(student).toContainText('Faltam 150 pontos');
+  await student.getByRole('button',{name:/Editar SAT de/}).click();
+  await student.getByLabel('SAT obtido').fill('1500');
+  await student.getByRole('button',{name:'Salvar SAT'}).click();
+  await expect(student).toContainText('Meta atingida');
+  await expect(student.getByRole('button',{name:'Editar universidade'})).toBeVisible();
+  await expect(page.locator('body')).toHaveJSProperty('scrollWidth',390);
 });
