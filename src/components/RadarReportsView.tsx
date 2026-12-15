@@ -21,6 +21,7 @@ interface RadarReportsViewProps {
   currentUserUid: string;
   initialReportStudentId?: string | null;
   institutionalMode?:boolean;
+  guideMode?: 'council';
   onSelectStudent: (student: Student) => void;
   onResolveFollowUp: (recordId: string) => void;
   onConvokeSupport: (student: Student, subject: string) => void;
@@ -33,6 +34,7 @@ export const RadarReportsView: React.FC<RadarReportsViewProps> = ({
   currentUserUid,
   initialReportStudentId,
   institutionalMode=false,
+  guideMode,
   onSelectStudent,
   onResolveFollowUp,
   onConvokeSupport,
@@ -48,11 +50,14 @@ export const RadarReportsView: React.FC<RadarReportsViewProps> = ({
   const [printNotice, setPrintNotice] = useState<string | null>(null);
 
   React.useEffect(() => {
-    if (initialReportStudentId) {
+    if (guideMode) {
+      setReportMode(guideMode);
+      setSelectedClassCode('2MIN1');
+    } else if (initialReportStudentId) {
       setSelectedStudentId(initialReportStudentId);
       setReportMode('family');
     }
-  }, [initialReportStudentId]);
+  }, [initialReportStudentId, guideMode]);
 
   const studentMap = useMemo(() => {
     const map = new Map<string, Student>();
@@ -124,7 +129,7 @@ export const RadarReportsView: React.FC<RadarReportsViewProps> = ({
   return (
     <div className="space-y-8">
       {/* Pedagogical Radar Queues */}
-      <section className="grid grid-cols-1 xl:grid-cols-3 gap-5 no-print">
+      {!guideMode && <section className="grid grid-cols-1 xl:grid-cols-3 gap-5 no-print">
         {/* Queue 1: Council drop without support */}
         <div className="bg-white border border-slate-200 rounded-xl flex flex-col">
           <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
@@ -276,7 +281,7 @@ export const RadarReportsView: React.FC<RadarReportsViewProps> = ({
             ))}
           </div>
         </div>
-      </section>
+      </section>}
 
       {/* 1-Click Printable / PDF Report Generator */}
       {institutionalMode ? <InstitutionalExport role={activeRole} students={dataset.students}/> : <section className="bg-white border border-slate-200 rounded-xl overflow-hidden print-only-container">

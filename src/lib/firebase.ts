@@ -4,6 +4,8 @@ import { doc, getFirestore, serverTimestamp, setDoc, updateDoc } from 'firebase/
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import type { AcademicMilestone, HubDataset, StaffRole, Student, SupportPlan, TimelineRecord, PeiRecord, HealthCareAlert } from '../types/pedagogical';
 
+import { presentationMode } from './presentationMode';
+
 const env = import.meta.env;
 const config = {
   apiKey: env.VITE_FIREBASE_API_KEY,
@@ -11,7 +13,7 @@ const config = {
   projectId: env.VITE_FIREBASE_PROJECT_ID,
   appId: env.VITE_FIREBASE_APP_ID,
 };
-export const firebaseEnabled = env.VITE_ENABLE_INSTITUTIONAL_MODE === 'true'
+export const firebaseEnabled = !presentationMode && env.VITE_ENABLE_INSTITUTIONAL_MODE === 'true'
   && Object.values(config).every(value => typeof value === 'string' && value.trim() !== '');
 const app = firebaseEnabled ? initializeApp(config) : null;
 export const auth = app ? initializeAuth(app, { persistence: inMemoryPersistence, popupRedirectResolver: browserPopupRedirectResolver }) : null;

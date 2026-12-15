@@ -17,6 +17,9 @@ import { KanbanView } from './components/KanbanView';
 import { RadarReportsView } from './components/RadarReportsView';
 import { GovernanceEtlView } from './components/GovernanceEtlView';
 import { QuickRecordModal } from './components/QuickRecordModal';
+import { PresentationGuide, type PresentationStep } from './components/PresentationGuide';
+import { createPresentationDataset } from './data/presentation';
+import { presentationMode } from './lib/presentationMode';
 import { generateSeedDataset2026 } from './data/seed2026';
 import {
   computeKpis,
@@ -56,10 +59,11 @@ function nowFormatted(): string {
   return `${yyyy}-${mm}-${dd} ${hh}:${min}`;
 }
 
-function loadInitialDataset(): HubDataset { return generateSeedDataset2026(); }
+function loadInitialDataset(): HubDataset { return presentationMode ? createPresentationDataset() : generateSeedDataset2026(); }
 
 function AppShell() {
   const [dataset, setDataset] = useState<HubDataset>(() => loadInitialDataset());
+  const [presentationStep,setPresentationStep] = useState<PresentationStep | null>('caderno');
   const [directoryOpen, setDirectoryOpen] = useState(false);
   const [activeView, setActiveView] = useState<ActiveView>('dashboard');
   const [activeRole, setActiveRole] = useState<StaffRole>('coordenacao');
@@ -86,6 +90,7 @@ function AppShell() {
   const [savedSnapshot, setSavedSnapshot] = useState<{dataset:HubDataset;entries:WorkspaceEntry[]} | null>(null);
   const dirty = isPrivate && (dataset !== savedSnapshot?.dataset || workspaceEntries !== savedSnapshot?.entries);
   useEffect(() => {
+    if (presentationMode) return;
     let mounted = true;
     void Promise.resolve().then(() => hasPrivateVault()).then(exists => {
       if (mounted) setVaultExists(exists);
@@ -158,6 +163,7 @@ function AppShell() {
   const handleChangeRole = (role: StaffRole) => {
     if (isPrivate || authUser || authLoading) return;
     setActiveRole(role);
+    if (presentationMode) setPresentationStep(null);
     if (role !== 'coordenacao' && activeView === 'governance') setActiveView('dashboard');
     if (role === 'apoio_eventos') {
       setSelectedStudentId(null);
@@ -398,17 +404,31 @@ function AppShell() {
     ? viewDataset.students.find((s) => s.id === selectedStudentId) || null
     : null;
 
+  const goToPresentationStep = (step: PresentationStep) => {
+    setPresentationStep(step); setDirectoryOpen(false); setActiveRole('coordenacao');
+    setSelectedStudentId(step==='ficha' ? 'demo-student-1' : null);
+    setDrawerOpenNewRecord(false); setQuickModalOpen(false); setMobileMenuOpen(false);
+    setReportStudentId(null);
+    setActiveView(step==='radar'||step==='conselho' ? 'radar' : 'dashboard');
+  };
+  const restartPresentation = () => {
+    if (!window.confirm('Reiniciar a demonstração? Os registros de teste desta sessão serão descartados.')) return;
+    setDataset(createPresentationDataset()); setWorkspaceEntries([]); setClassFilter('ALL'); setToastMessage(null);
+    goToPresentationStep('caderno');
+  };
+
   const canCreateRecords = getAllowedTimelineCategoriesForRole(activeRole).length > 0;
 
   return (
     <div className={`mentoria-shell min-h-screen flex text-slate-900 ${authUser?'institutional-shell':''}`}>
       <Sidebar
         activeView={activeView}
-        onSelectView={(view)=>{setDirectoryOpen(false);setActiveView(view);}}
+        onSelectView={(view)=>{setDirectoryOpen(false);setActiveView(view);if(presentationMode)setPresentationStep(null);}}
         activeRole={activeRole}
         onChangeRole={handleChangeRole}
         counts={sidebarCounts}
         privateMode={isPrivate}
+        presentationMode={presentationMode}
         authUser={authUser}
         authLoading={authLoading}
         onSignIn={()=>void handleSignIn()}
@@ -455,7 +475,8 @@ function AppShell() {
           </div>
         </header>
 
-        {!authUser && <section className="vault-shelf no-print px-4 sm:px-6 py-2 text-xs space-y-3">
+        {presentationMode && <PresentationGuide step={presentationStep} onStep={goToPresentationStep} onReset={restartPresentation}/>}
+        {!presentationMode && !authUser && <section className="vault-shelf no-print px-4 sm:px-6 py-2 text-xs space-y-3">
           <div className="flex flex-wrap items-center gap-3"><span className="flex-1">{isPrivate?'Base real desbloqueada • Cofre local neste navegador. Salve as alterações antes de fechar. Sem sincronização ou autenticação institucional.':vaultExists?'Base real salva neste navegador. Digite a senha para abrir os dados.':'Demonstração · somente dados fictícios'}</span>
           {isPrivate&&<><button type="button" disabled={vaultBusy||!dirty} className="rounded bg-blue-700 text-white px-3 py-2" onClick={()=>void savePrivate()}>Salvar alterações</button><button type="button" disabled={vaultBusy} className="rounded border border-amber-500 px-3 py-2" onClick={clearPrivateBase}>Bloquear base</button></>}
           </div>
@@ -535,10 +556,12 @@ function AppShell() {
 
           {activeView === 'radar' && activeRole !== 'apoio_eventos' && (
             <RadarReportsView
+              key={presentationMode && presentationStep==='conselho' ? 'guided-council' : 'radar'}
               dataset={viewDataset}
               activeRole={activeRole}
               currentUserUid={currentUserUid}
               initialReportStudentId={reportStudentId}
+              guideMode={presentationMode && presentationStep==='conselho' ? 'council' : undefined}
               institutionalMode={Boolean(authUser)}
               onSelectStudent={(student) => {
                 setDrawerOpenNewRecord(false);
@@ -587,6 +610,7 @@ function AppShell() {
           appendAudit('CONSULTA_DADO_SENSIVEL', targetType, stu.id, details)
         }
         onOpenFamilyReport={(studentId) => {
+          if (presentationMode) setPresentationStep(null);
           setReportStudentId(studentId);
           setSelectedStudentId(null);
           setDrawerOpenNewRecord(false);

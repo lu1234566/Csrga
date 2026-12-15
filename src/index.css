@@ -149,3 +149,25 @@
   .notebook-row { gap:.4rem; }
   .notebook-row-date svg { display:none; }
 }
+
+/* A compact cue card sits above the real app, without hiding its navigation. */
+.presentation-guide {
+  padding:.85rem clamp(1rem,2.2vw,2rem); background:var(--leaf); color:var(--ink);
+  border-bottom:1px solid var(--rule); display:grid; gap:.65rem;
+}
+.presentation-guide-head { display:flex; justify-content:space-between; align-items:center; gap:.5rem .8rem; flex-wrap:wrap; }
+.presentation-guide-head div { display:flex; flex-wrap:wrap; align-items:baseline; gap:.2rem .65rem; }
+.presentation-guide-head strong { font-family:Georgia,serif; font-size:1.19rem; }
+.presentation-guide-head span,.presentation-guide p { font-size:.8rem; color:var(--muted); }
+.presentation-guide-head button { padding:.4rem .65rem; }
+.presentation-steps { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.45rem; max-width:49rem; }
+.presentation-steps button {
+  display:flex; align-items:center; gap:.45rem; padding:.5rem .65rem; text-align:left; border:1px solid #aabcb1;
+  border-radius:.5rem; background:var(--sheet); color:var(--ink); font-size:.8rem; font-weight:650;
+}
+.presentation-steps button[aria-current=step] { background:var(--ink); color:white; border-color:var(--ink); }
+.presentation-steps button:not([aria-current=step]):hover { background:#f4efe4; }
+.presentation-steps button:focus-visible,.presentation-guide-head button:focus-visible { outline:2px solid var(--terra); outline-offset:2px; }
+@media (max-width:600px) {
+  .presentation-steps { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}

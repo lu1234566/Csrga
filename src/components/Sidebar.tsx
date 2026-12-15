@@ -25,6 +25,7 @@ interface SidebarProps {
   onChangeRole: (role: StaffRole) => void;
   counts: SidebarCounts;
   privateMode?: boolean;
+  presentationMode?: boolean;
   authUser: User | null;
   authLoading: boolean;
   canSignIn?:boolean;
@@ -61,6 +62,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onChangeRole,
   counts,
   privateMode = false,
+  presentationMode = false,
   authUser,
   authLoading,
   canSignIn=false,
@@ -197,7 +199,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </p>
         </div>
 
-        <div className="pt-3 border-t border-[#a1aca0]/40/80">
+        {!presentationMode && <div className="pt-3 border-t border-[#a1aca0]/40/80">
           {authUser ? (
             <div className="space-y-2">
               <div className="min-w-0">
@@ -226,7 +228,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               {authLoading ? 'Conectando...' : canSignIn ? 'Entrar com Google institucional' : 'Google indisponível neste modo'}
             </button>
           )}
-        </div>
+        </div>}
       </div>
     </div>
   );
