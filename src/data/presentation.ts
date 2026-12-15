@@ -44,5 +44,17 @@ export function createPresentationDataset(now = new Date()): HubDataset {
     { id:'demo-ee', studentId:students[2].id, classCode:'2MIN1', type:'extended_essay', subjectArea:'Biology',
       titleOrTopic:'Germinação sob diferentes condições de luz', supervisorName:'Profa. Bia Prado', stageStatus:'em_andamento', nextDeadline:day(7), notes:'Pergunta em revisão.' },
   ];
-  return { classes, students, milestones, timelineRecords, supportPlans: [], peiRecords: {}, alerts: [], legacyLinks: [], auditLogs: [], etlAnomalies: [] };
+  const legacyLinks: HubDataset['legacyLinks'] = [
+    {id:'demo-document-1',studentId:students[0].id,classCode:'1MIN1',category:'Conversa com Mentor',
+      title:'Registro fictício de mentoria',googleDocUrl:'https://docs.google.com/document/d/MENTORIA360_DEMO_1/edit',migratedAt:day(-5)},
+    {id:'demo-document-2',studentId:students[1].id,classCode:'2MIN1',category:'Reunião com Família',
+      title:'Referência fictícia de reunião',googleDocUrl:'https://docs.google.com/document/d/MENTORIA360_DEMO_2/edit',migratedAt:day(-5)},
+  ];
+  const etlAnomalies: HubDataset['etlAnomalies'] = [
+    {id:'demo-review-1',sourceSheet:'Planilha fictícia · DP',cellRef:'J8',category:'Hiperlink',
+      rawValue:'document_name_mismatch',normalizedValue:'Revisão local',status:'Revisão Manual'},
+    {id:'demo-review-2',sourceSheet:'Planilha fictícia · DP',cellRef:'B4',category:'Identificador',
+      rawValue:'missing_class',normalizedValue:'Revisão local',status:'Revisão Manual'},
+  ];
+  return { classes, students, milestones, timelineRecords, supportPlans: [], peiRecords: {}, alerts: [], legacyLinks, auditLogs: [], etlAnomalies };
 }

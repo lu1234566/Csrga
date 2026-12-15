@@ -200,3 +200,14 @@
   .follow-up-item-actions { justify-items:start; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; }
   .follow-up-buckets button { padding:.35rem .5rem; }
 }
+
+@media print {
+  .mentoria-shell:has(.reconciliation-print) { background:white !important; }
+  .mentoria-shell:has(.reconciliation-print) * { visibility:hidden; }
+  .mentoria-shell .reconciliation-print,
+  .mentoria-shell .reconciliation-print * { visibility:visible; }
+  .mentoria-shell .reconciliation-print {
+    position:absolute; inset:0 auto auto 0; width:100%; padding:0; border:none; box-shadow:none;
+  }
+  .reconciliation-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}

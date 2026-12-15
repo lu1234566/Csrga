@@ -1,3 +1,4 @@
+import { DOC_CHECK_MODULE, makeDocCheck, type DocCheckInput } from './lib/reconciliation';
 import { makeCouncilEntry, type CouncilDecisionDraft } from './lib/councilDecision';
 import { InstitutionalExport } from './components/InstitutionalExport';
 import { getTodayIso } from './lib/schoolDate';
@@ -280,6 +281,19 @@ function AppShell() {
       `Registro (${input.category}) adicionado para ${student?.fullName || input.studentId} [sigilo: ${input.visibilityLevel}].`
     );
     showToast('Registro salvo na linha do tempo.');
+  };
+
+  const handleDocumentCheck = (input:DocCheckInput) => {
+    if(authUser||authLoading||activeRole!=='coordenacao')return;
+    const link=dataset.legacyLinks.find(row=>row.id===input.linkId);
+    const student=dataset.students.find(row=>row.id===link?.studentId);
+    if(!link||!student)return;
+    try {
+      const entry=makeDocCheck(input,link,student.academicYear,getTodayIso());
+      setWorkspaceEntries(prev=>[...prev.filter(row=>row.moduleId!==DOC_CHECK_MODULE||row.values.linkId!==link.id),...(entry?[entry]:[])]);
+      appendAudit('RESULTADO_MANUAL_ACESSO','document_check',link.id,entry?'Resultado manual atualizado.':'Resultado manual removido.');
+      showToast(isPrivate?'Resultado registrado. Salve as alterações no cofre.':'Resultado simulado, somente nesta sessão.');
+    } catch {showToast('Não foi possível registrar este resultado.');}
   };
 
   const handleSaveCouncilDecision = (draft:CouncilDecisionDraft,recordId?:string) => {
@@ -598,6 +612,10 @@ function AppShell() {
           )}
           {activeView === 'governance' && activeRole === 'coordenacao' && (
             <GovernanceEtlView
+              key={authUser?'institucional':'local'}
+              institutionalMode={Boolean(authUser)}
+              entries={workspaceEntries}
+              onCheck={handleDocumentCheck}
               dataset={viewDataset}
               activeRole={activeRole}
               onChangeRole={handleChangeRole}

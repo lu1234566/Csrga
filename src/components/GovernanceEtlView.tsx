@@ -1,3 +1,6 @@
+import { ImportReconciliation } from './ImportReconciliation';
+import type { WorkspaceEntry } from './WorkspaceV2';
+import type { DocCheckInput } from '../lib/reconciliation';
 import React, { useState } from 'react';
 import { Lock, ShieldCheck } from 'lucide-react';
 import type { HubDataset, StaffRole } from '../types/pedagogical';
@@ -11,6 +14,9 @@ interface GovernanceEtlViewProps {
   dataset: HubDataset;
   activeRole: StaffRole;
   onChangeRole: (role: StaffRole) => void;
+  entries:WorkspaceEntry[];
+  institutionalMode?:boolean;
+  onCheck:(input:DocCheckInput)=>void;
 }
 
 const RBAC_MATRIX: {
@@ -45,9 +51,9 @@ const RBAC_MATRIX: {
 export const GovernanceEtlView: React.FC<GovernanceEtlViewProps> = ({
   dataset,
   activeRole,
-  onChangeRole,
+  onChangeRole, entries, onCheck, institutionalMode=false,
 }) => {
-  const [subTab, setSubTab] = useState<'rbac' | 'audit' | 'etl'>('rbac');
+  const [subTab, setSubTab] = useState<'rbac' | 'audit' | 'etl'>(institutionalMode?'rbac':'etl');
   const [rawTermInput, setRawTermInput] = useState('Commnications');
 
   const normalizedPreview = normalizeLegacyTerm(rawTermInput);
@@ -60,15 +66,15 @@ export const GovernanceEtlView: React.FC<GovernanceEtlViewProps> = ({
         <div
           role="tablist"
           aria-label="Seções de Governança e Migração"
-          className="flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg"
+          className="flex flex-wrap items-center gap-1 p-1 bg-slate-200/70 rounded-lg"
         >
           {(
             [
               { id: 'rbac', label: 'Perfis & Privacidade (LGPD)' },
               { id: 'audit', label: `Trilha de Auditoria (${dataset.auditLogs.length})` },
-              { id: 'etl', label: 'Migração 2026 & Scripts ETL' },
+              { id: 'etl', label: 'Conferência das planilhas' },
             ] as const
-          ).map((tab) => (
+          ).filter(tab=>tab.id!=='etl'||!institutionalMode).map((tab) => (
             <button
               key={tab.id}
               type="button"
@@ -154,7 +160,7 @@ export const GovernanceEtlView: React.FC<GovernanceEtlViewProps> = ({
         <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
           <div className="p-6 border-b border-slate-200">
             <h2 className="text-base font-semibold text-slate-900">
-              Trilha Imutável de Auditoria (LGPD)
+              Trilha de auditoria local
             </h2>
             <p className="mt-1 text-sm text-slate-600">
               Registra quem visualizou resumos clínicos de PEI, criou atendimentos, alterou status
@@ -211,96 +217,11 @@ export const GovernanceEtlView: React.FC<GovernanceEtlViewProps> = ({
       )}
 
       {/* TAB 3: ETL Migration 2026 & Downloadable SQL / Python */}
-      {subTab === 'etl' && (
+      {subTab === 'etl' && !institutionalMode && (
         <div className="space-y-6">
-          <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 bg-white border border-slate-200 rounded-xl divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
-            <div className="p-5">
-              <p className="text-xs font-medium text-slate-500">Cadastros nominais</p>
-              <p className="mt-1.5 text-2xl font-semibold font-mono tabular-nums text-slate-900">
-                {dataset.students.length}
-              </p>
-              <p className="mt-1 text-xs text-slate-500">{dataset.classes.map(c=>`${c.code}: ${c.studentCount}`).join(' · ')}</p>
-            </div>
-            <div className="p-5">
-              <p className="text-xs font-medium text-slate-500">Chaves RA via mailto:</p>
-              <p className="mt-1.5 text-2xl font-semibold font-mono tabular-nums text-slate-900">
-                {dataset.students.filter(s=>s.hasMailtoInSource).length} / {dataset.students.length}
-              </p>
-              <p className="mt-1 text-xs text-slate-500">RA ausente exige conferência</p>
-            </div>
-            <div className="p-5">
-              <p className="text-xs font-medium text-slate-500">Google Docs Mapeados</p>
-              <p className="mt-1.5 text-2xl font-semibold font-mono tabular-nums text-slate-900">
-                {dataset.sourceInfo?.documentLinks ?? dataset.legacyLinks.length}
-              </p>
-              <p className="mt-1 text-xs text-slate-500">104 (1MIN1) · 205 (2MIN) · 117 (3MIN1)</p>
-            </div>
-            <div className="p-5">
-              <p className="text-xs font-medium text-slate-500">Inconsistências Auditadas</p>
-              <p className="mt-1.5 text-2xl font-semibold font-mono tabular-nums text-emerald-700">
-                {dataset.etlAnomalies.length}
-              </p>
-              <p className="mt-1 text-xs text-slate-500">{dataset.sourceMode === 'local' ? 'Pendências reais de revisão' : 'Exemplo de conferência (não validado)'}</p>
-            </div>
-          </section>
-
-          {dataset.sourceMode === 'local' && <section className="bg-white border rounded-xl p-4 space-y-3"><h3 className="font-semibold">Linhas de origem sem identificação</h3><p className="text-xs text-slate-500">Não atribuídas a estudantes até revisão manual.</p>{(dataset.sourceRows??[]).filter(r=>!r.studentId).map(r=><div key={r.sheet+r.row} className="border rounded p-3 text-sm"><strong>{r.sheet} — linha {r.row}</strong>{r.fields.map(f=><p key={f.cell} className="whitespace-pre-wrap break-words">{f.label}: {f.value||'Sem texto'} {f.link?'(link preservado)':''}</p>)}</div>)}</section>}
-          {/* Anomaly Conference Table */}
-          <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-            <div className="p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
-                <h2 className="text-sm font-semibold text-slate-900">
-                  Exemplo de conferência e saneamento — 2026
-                </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Correções automáticas de taxonomia bilíngue, digitação, cabeçalhos e hiperlinks.
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="text-xs text-slate-600 max-w-xs">Inventário local atualizado: scripts/audit_import.py no repositório. O relatório abaixo é demonstrativo; não representa uma migração validada.</p>
-              </div>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 font-semibold text-slate-600">
-                    <th className="py-3 px-4">Planilha &amp; Célula</th>
-                    <th className="py-3 px-4">Tipo</th>
-                    <th className="py-3 px-4">Valor Original</th>
-                    <th className="py-3 px-4">Normalização Aplicada</th>
-                    <th className="py-3 px-4">Situação</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {dataset.etlAnomalies.map((item) => (
-                    <tr key={item.id}>
-                      <td className="py-3 px-4 font-mono text-slate-700 whitespace-nowrap">
-                        {item.sourceSheet} · {item.cellRef}
-                      </td>
-                      <td className="py-3 px-4 text-slate-600 whitespace-nowrap">{item.category}</td>
-                      <td className="py-3 px-4 text-slate-700">{item.rawValue}</td>
-                      <td className="py-3 px-4 font-medium text-slate-900">
-                        {item.normalizedValue}
-                      </td>
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        <span
-                          className={`font-medium ${
-                            item.status === 'Saneado' ? 'text-emerald-700' : 'text-amber-700'
-                          }`}
-                        >
-                          {item.status}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-
+          <ImportReconciliation dataset={dataset} entries={entries} onCheck={onCheck}/>
           {/* Interactive Taxonomy Sanitizer Tester */}
-          <section className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col md:flex-row md:items-end gap-4">
+          <section className="no-print bg-white border border-slate-200 rounded-xl p-5 flex flex-col md:flex-row md:items-end gap-4">
             <div className="flex-1">
               <label htmlFor="taxonomy-tester" className="block text-xs font-semibold text-slate-900 mb-1">
                 Testar normalizador de taxonomia (ex.: Fashion, Moda, Commnications, Achitecture)

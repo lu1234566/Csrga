@@ -142,6 +142,7 @@ def build(inventory, review, inventory_digest, year=2026):
         sourceInfo=dict(namedRows=len(students), emailLinks=len(emails), documentLinks=len(links),
                         distinctDocumentIds=len({doc(x["googleDocUrl"]) for x in links}),
                         unassignedRows=len({(x["sheet"], x["row"]) for x in resources if x["row"]>1}), files=len(inventory["files"]),
+                        originalDocumentLinks=inventory["counts"]["document_links"],
                         sourcePolicy="separated-v1"),
         milestones=[], supportPlans=[], peiRecords={}, timelineRecords=[], alerts=[], auditLogs=[], etlAnomalies=anomalies))
 
