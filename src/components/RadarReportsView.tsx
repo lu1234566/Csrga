@@ -1,17 +1,15 @@
+import { StudentMeetingReports } from './StudentMeetingReports';
 import { InstitutionalExport } from './InstitutionalExport';
 import { getTodayIso, formatSchoolDate } from '../lib/schoolDate';
 import React, { useMemo, useState } from 'react';
-import { CheckCircle2, Lock, Printer } from 'lucide-react';
+import { CheckCircle2, Printer } from 'lucide-react';
 import type { ClassCode, HubDataset, StaffRole, Student } from '../types/pedagogical';
 import {
-  buildSanitizedFamilyReport,
   canViewTimelineRecord,
   canViewAlert,
   canEditSupportPlans,
   isFollowUpOverdue,
   MILESTONE_STATUS_LABELS,
-  MILESTONE_TYPE_LABELS,
-  SUPPORT_STATUS_LABELS,
   TIMELINE_CATEGORY_LABELS,
 } from '../lib/pedagogicalLogic';
 
@@ -45,7 +43,6 @@ export const RadarReportsView: React.FC<RadarReportsViewProps> = ({
     initialReportStudentId || dataset.students[0]?.id || ''
   );
   const [selectedClassCode, setSelectedClassCode] = useState<ClassCode>('1MIN1');
-  const privacyMask = true;
   const [subjects, setSubjects] = useState<Record<string,string>>({});
   const [printNotice, setPrintNotice] = useState<string | null>(null);
 
@@ -94,33 +91,17 @@ export const RadarReportsView: React.FC<RadarReportsViewProps> = ({
   // Selected student for 1-Click Family Report
   const reportStudent = studentMap.get(selectedStudentId) || dataset.students[0];
 
-  const familyReport = useMemo(() => {
-    if (!reportStudent) return null;
-    return buildSanitizedFamilyReport({
-      student: reportStudent,
-      milestones: dataset.milestones.filter((m) => m.studentId === reportStudent.id),
-      supportPlans: dataset.supportPlans.filter((p) => p.studentId === reportStudent.id),
-      timelineRecords: dataset.timelineRecords.filter((r) => r.studentId === reportStudent.id),
-      alerts: dataset.alerts.filter((a) => a.studentId === reportStudent.id),
-      peiRecord: dataset.peiRecords[reportStudent.id],
-      privacyMask,
-      role: activeRole,
-    });
-  }, [reportStudent, dataset, privacyMask, activeRole]);
-
   const classCouncilStudents = useMemo(
     () => dataset.students.filter((s) => s.classCode === selectedClassCode),
     [dataset.students, selectedClassCode]
   );
 
   const handlePrintReport = () => {
-    const label =
-      reportMode === 'family' && reportStudent
-        ? `Pauta de Família — ${reportStudent.fullName} (Máscara LGPD: ${privacyMask ? 'Ativa' : 'Desativada'})`
-        : reportMode === 'dietary' ? 'Orientações alimentares para eventos' : `Resumo de Conselho — Turma ${selectedClassCode}`;
+    if (reportMode==='family') return;
+    const label = reportMode === 'dietary' ? 'Orientações alimentares para eventos' : `Resumo de Conselho — Turma ${selectedClassCode}`;
     if (dataset.sourceMode === 'local' && !window.confirm('Confirme que o destinatário é autorizado. O PDF fica fora do cofre local.')) return;
     if (reportMode === 'dietary' && activeRole !== 'coordenacao') return;
-    onLogReportExport(label, reportMode === 'family' ? reportStudent?.id || '' : reportMode==='dietary'?'orientacoes-eventos':selectedClassCode);
+    onLogReportExport(label, reportMode==='dietary'?'orientacoes-eventos':selectedClassCode);
     setPrintNotice(`Relatório preparado e auditado (${label}).`);
     window.setTimeout(() => setPrintNotice(null), 4000);
     window.print();
@@ -288,22 +269,21 @@ export const RadarReportsView: React.FC<RadarReportsViewProps> = ({
         <div className="p-5 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-4 no-print">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
-              Exportação 1-Clique (PDF / Imprimível com Máscara LGPD)
+              Relatórios e pautas de reunião
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Gera pauta limpa para reunião com família ou resumo consolidado para Conselho de
-              Classe filtrando automaticamente registros sigilosos.
+              Prepare a reunião de um estudante, baixe PDFs ou imprima o resumo do Conselho de Classe.
             </p>
           </div>
 
-          <button
+          {reportMode!=='family'&&<button
             type="button"
             onClick={handlePrintReport}
             className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
           >
             <Printer className="w-4 h-4" />
             Imprimir / Exportar PDF
-          </button>
+          </button>}
         </div>
 
         {/* Report Controls */}
@@ -318,7 +298,7 @@ export const RadarReportsView: React.FC<RadarReportsViewProps> = ({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Pauta de Reunião com Família
+              Relatório individual
             </button>
             <button
               type="button"
@@ -335,8 +315,8 @@ export const RadarReportsView: React.FC<RadarReportsViewProps> = ({
           </div>
 
           {reportMode === 'family' ? (
-            <div className="flex flex-wrap items-center gap-4">
-              <div>
+            <div className="min-w-0 max-w-full">
+              <div className="min-w-0">
                 <label htmlFor="report-student-select" className="sr-only">
                   Selecionar estudante para pauta
                 </label>
@@ -344,7 +324,7 @@ export const RadarReportsView: React.FC<RadarReportsViewProps> = ({
                   id="report-student-select"
                   value={selectedStudentId}
                   onChange={(e) => setSelectedStudentId(e.target.value)}
-                  className="px-3 py-1.5 text-xs font-medium bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  className="max-w-full px-3 py-1.5 text-xs font-medium bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
                 >
                   {dataset.students.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -354,7 +334,7 @@ export const RadarReportsView: React.FC<RadarReportsViewProps> = ({
                 </select>
               </div>
 
-              <span className="text-xs text-slate-700">Máscara LGPD obrigatória neste relatório.</span>
+
             </div>
           ) : reportMode === 'council' ? (
             <div>
@@ -365,7 +345,7 @@ export const RadarReportsView: React.FC<RadarReportsViewProps> = ({
                 id="report-class-select"
                 value={selectedClassCode}
                 onChange={(e) => setSelectedClassCode(e.target.value as ClassCode)}
-                className="px-3 py-1.5 text-xs font-medium bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className="max-w-full px-3 py-1.5 text-xs font-medium bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
               >
                 {dataset.classes.map((c) => (
                   <option key={c.code} value={c.code}>
@@ -384,7 +364,11 @@ export const RadarReportsView: React.FC<RadarReportsViewProps> = ({
         )}
 
         {/* Printable Document Preview */}
-        <div className="p-6 md:p-8 space-y-6" data-testid="printable-report-preview">
+        {reportMode==='family' ? (
+          reportStudent ? <StudentMeetingReports key={activeRole+'-'+(dataset.sourceMode??'demo')+'-'+reportStudent.id}
+            dataset={dataset} role={activeRole} student={reportStudent} onLogReportExport={onLogReportExport}/>
+            : <p className="p-6 text-sm">Nenhum estudante disponível para relatório.</p>
+        ) : <div className="p-6 md:p-8 space-y-6" data-testid="printable-report-preview">
           <div className="flex items-center gap-3 border-b border-slate-200 pb-4">
             <img src="/brand/positivo-internacional.jpg" alt="" className="w-12 h-12 object-contain" />
             <div><strong>Colégio Positivo Internacional</strong><p className="text-xs text-slate-600">Mentoria360 · {dataset.sourceMode === 'local' ? 'Uso restrito' : 'Dados fictícios'}</p></div>
@@ -396,115 +380,6 @@ export const RadarReportsView: React.FC<RadarReportsViewProps> = ({
               <ul className="mt-4 divide-y">{dietaryAlerts.map(a=><li key={a.id} className="py-2 text-sm"><strong>{a.studentName} · {a.classCode}</strong><br/>{a.description}</li>)}</ul>
               {dietaryAlerts.length===0&&<p className="mt-4 text-sm">Nenhuma orientação cadastrada.</p>}
             </div>
-          ) : reportMode === 'family' && familyReport ? (
-            <>
-              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-5 border-b border-slate-200">
-                <div>
-                  <p className="text-xs font-medium text-slate-500">
-                    Mentoria360 · Pauta de Reunião com Família
-                  </p>
-                  <h3 className="mt-1 text-xl font-semibold text-slate-900">
-                    {familyReport.student.fullName}
-                  </h3>
-                  <p className="mt-1 text-xs font-mono text-slate-600 tabular-nums">
-                    {familyReport.student.raCode} · Turma {familyReport.student.classCode} (
-                    {familyReport.student.programStage}) · {familyReport.student.institutionalEmail}
-                  </p>
-                </div>
-                <div className="text-xs text-slate-500 font-mono tabular-nums">
-                  Emitido em {getTodayIso()}
-                </div>
-              </div>
-
-              {familyReport.maskedSensitiveCount > 0 && (
-                <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-lg flex items-start gap-2.5 text-xs text-slate-700 no-print">
-                  <Lock className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" />
-                  <div>
-                    <p className="font-semibold text-slate-900">
-                      Proteção LGPD ativa: {familyReport.maskedSensitiveCount} campo(s) sigiloso(s)
-                      removido(s) desta pauta.
-                    </p>
-                    <p className="mt-0.5 text-slate-600">
-                      {familyReport.maskedReasons.join(' ')}
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div>
-                  <h4 className="text-xs font-semibold text-slate-900 pb-2 border-b border-slate-200">
-                    Interesses, Clubes e Olimpíadas
-                  </h4>
-                  <dl className="mt-3 space-y-2 text-xs">
-                    <div>
-                      <dt className="text-slate-500">Áreas de interesse</dt>
-                      <dd className="font-medium text-slate-800 mt-0.5">
-                        {familyReport.student.areasOfInterest.join(' · ')}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-slate-500">Clubes e projetos paralelos</dt>
-                      <dd className="font-medium text-slate-800 mt-0.5">
-                        {familyReport.student.clubs.join(' · ') || '—'}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-slate-500">Olimpíadas</dt>
-                      <dd className="font-medium text-slate-800 mt-0.5">
-                        {familyReport.student.olympiads.join(' · ') || '—'}
-                      </dd>
-                    </div>
-                  </dl>
-                </div>
-
-                <div>
-                  <h4 className="text-xs font-semibold text-slate-900 pb-2 border-b border-slate-200">
-                    Jornada de Projetos &amp; Apoios
-                  </h4>
-                  <div className="mt-3 space-y-2.5 text-xs">
-                    {familyReport.milestones.map((m) => (
-                      <div key={m.id}>
-                        <p className="font-semibold text-slate-900">
-                          {MILESTONE_TYPE_LABELS[m.type]} — {MILESTONE_STATUS_LABELS[m.stageStatus]}
-                        </p>
-                        <p className="text-slate-600">{m.titleOrTopic}</p>
-                      </div>
-                    ))}
-                    {familyReport.supportPlans.map((sp) => (
-                      <div key={sp.id}>
-                        <p className="font-medium text-slate-800">
-                          Apoio em {sp.subject}: {SUPPORT_STATUS_LABELS[sp.status]}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              <div>
-                <h4 className="text-xs font-semibold text-slate-900 pb-2 border-b border-slate-200">
-                  Síntese de Acompanhamento e Encaminhamentos ({familyReport.timelineRecords.length})
-                </h4>
-                <div className="mt-3 divide-y divide-slate-100">
-                  {familyReport.timelineRecords.map((rec) => (
-                    <div key={rec.id} className="py-3 text-xs space-y-1">
-                      <div className="flex items-center gap-2 text-slate-500">
-                        <span className="font-semibold text-slate-900">
-                          {TIMELINE_CATEGORY_LABELS[rec.category]}
-                        </span>
-                        <span>·</span>
-                        <span className="font-mono tabular-nums">{rec.occurredAt}</span>
-                      </div>
-                      <p className="text-slate-800 leading-relaxed">{rec.summary}</p>
-                      <p className="text-slate-600">
-                        <strong>Combinado:</strong> {rec.actionItems}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </>
           ) : (
             <>
               <div className="flex items-start justify-between pb-5 border-b border-slate-200">
@@ -554,7 +429,7 @@ export const RadarReportsView: React.FC<RadarReportsViewProps> = ({
               </div>
             </>
           )}
-        </div>
+        </div>}
       </section>}
     </div>
   );
