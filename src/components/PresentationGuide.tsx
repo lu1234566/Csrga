@@ -7,7 +7,7 @@ const steps = [
   { id: 'caderno', label: 'Caderno', icon: BookOpen, note: 'Comece pelo prazo vencido de Lia. A fila mostra o próximo passo sem rotular a estudante.' },
   { id: 'ficha', label: 'Ficha 360°', icon: ClipboardList, note: 'Na ficha de Lia, abra a linha do tempo para ver o que já foi combinado com a mentoria.' },
   { id: 'radar', label: 'Radar', icon: LayoutGrid, note: 'Theo aparece no Radar porque o conselho recomendou apoio. Experimente escolher uma disciplina e convocá-lo.' },
-  { id: 'conselho', label: 'Conselho', icon: ChevronRight, note: 'Confira a prévia da pauta por turma. Para salvar um exemplo em PDF, use Imprimir / Exportar PDF.' },
+  { id: 'conselho', label: 'Conselho', icon: ChevronRight, note: 'Registre uma decisão com responsável e prazo. Ela aparece na pauta da turma e vira um próximo passo no Caderno.' },
 ] as const;
 
 export function PresentationGuide({ step, onStep, onReset }: Props) {

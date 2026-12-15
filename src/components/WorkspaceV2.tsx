@@ -1,3 +1,4 @@
+import { canSeeManagedCouncilDecision } from '../lib/councilDecision';
 import { getTodayIso } from '../lib/schoolDate';
 import React, { useState } from 'react';
 import type { StaffRole, Student } from '../types/pedagogical';
@@ -18,7 +19,7 @@ export const MODULES: Module[] = [
   {id:'attendance', title:'Sessões e frequência', group:'Acompanhamento', roles:teachers, statuses:['Presente','Ausente','Justificada','Cancelada'], fields:[f('referral','ID da indicação'),f('date','Data da sessão','date'),f('notes','Evolução / observação','textarea',undefined,true)]},
   {id:'pei', title:'Planos individualizados (restrito)', group:'Acompanhamento', roles:coord, statuses:['Rascunho','Vigente','Em revisão','Arquivado'], fields:[f('owner','Responsáveis'),f('review','Próxima revisão','date'),f('strengths','Potencialidades','textarea'),f('barriers','Barreiras','textarea'),f('goals','Metas individualizadas','textarea'),f('evidence','Evidências e evolução','textarea',undefined,true)]},
   {id:'adaptation', title:'Adaptações pedagógicas', group:'Acompanhamento', roles:teachers, statuses:['Proposta','Vigente','Revisada'], fields:[f('subject','Disciplina'),f('strategy','Estratégia de ensino e avaliação','textarea'),f('review','Revisão','date'),f('ack','Ciência da equipe','textarea',undefined,true)]},
-  {id:'council', title:'Conselho de Classe', group:'Acompanhamento', roles:teachers, statuses:['Preparação','Contribuição','Deliberação','Acompanhamento','Encerrado'], fields:[f('term','Trimestre','select',['1','2','3']),f('subject','Disciplina'),f('notes','Contribuições e decisões','textarea'),f('owner','Responsável'),f('deadline','Prazo','date',undefined,true)]},
+  {id:'council', title:'Conselho de Classe', group:'Acompanhamento', roles:teachers, statuses:['Preparação','Contribuição','Deliberação','Acompanhamento','Encerrado'], fields:[f('term','Trimestre','select',['1','2','3']),f('subject','Disciplina'),f('notes','Contribuições e decisões','textarea'),f('action','Próximo passo','textarea',undefined,true),f('owner','Responsável'),f('deadline','Prazo','date',undefined,true)]},
   {id:'care', title:'Restrições e cuidado (restrito)', group:'Acompanhamento', roles:coord, statuses:['A confirmar','Confirmado','Inativo'], fields:[f('kind','Tipo','select',['Alimentar','Alergia','Outro cuidado']),f('description','Orientação necessária','textarea'),f('review','Data de confirmação','date',undefined,true)]},
   {id:'college', title:'College Counseling', group:'IB e projetos', roles:mentors, statuses:['Interesse','Preparação','Enviada','Em análise','Oferta','Aceita','Recusada'], fields:[f('university','Universidade'),f('country','País'),f('course','Curso'),f('deadline','Prazo','date',undefined,true),f('requirements','Requisitos e HL/SL','textarea',undefined,true),f('documents','Documentação','textarea',undefined,true),f('offer','Oferta, bolsa e condições','textarea',undefined,true)]},
   {id:'pp', title:'Personal Project', group:'IB e projetos', roles:mentors, statuses:['Definição','Planejamento','Produto','Relatório','Apresentação','Concluído'], fields:[f('goal','Objetivo de aprendizagem'),f('product','Produto final'),f('criteria','Critérios de sucesso / ATL','textarea'),f('supervisor','Supervisor'),f('deadline','Prazo','date'),f('process','Diário de processo / evidências','textarea',undefined,true)]},
@@ -51,13 +52,14 @@ export function WorkspaceV2({privateMode=false,students,role,entries,onChange}:{
   const [notice,setNotice]=useState('');
   const today=getTodayIso();
   if(!module)return null;
-  const all=entries.filter(e=>permitted(e.moduleId,role));
+  const all=entries.filter(e=>permitted(e.moduleId,role)&&
+    (e.values.councilActionVersion!=='1'||canSeeManagedCouncilDecision(role)));
   const visible=all.filter(e=>e.moduleId===module.id && e.year===year && (!studentFilter||e.studentId===studentFilter) && (!query||[e.title,e.status,students.find(s=>s.id===e.studentId)?.fullName].join(' ').toLowerCase().includes(query.toLowerCase())));
   const late=all.filter(e=>e.year===year&&e.values.deadline&&e.values.deadline<today&&!['Resolvido','Concluído','Encerrado','Aceita','Recusada','Entrega','Cancelada'].includes(e.status)).length;
   const start=()=>{setError('');setNotice('');setDraft({id:crypto.randomUUID(),moduleId:module.id,studentId:studentFilter,year,title:'',status:module.statuses[0],values:{},updatedAt:''});};
   function save(event:React.FormEvent) {
     event.preventDefault();
-    if(!draft||draft.moduleId!==module.id||!permitted(draft.moduleId,role))return;
+    if(!draft||draft.moduleId!==module.id||!permitted(draft.moduleId,role)||draft.values.councilActionVersion==='1')return;
     if(!students.some(s=>s.id===draft.studentId)||!draft.title.trim()){setError('Selecione o estudante e informe o título.');return;}
     if(module.fields.some(field=>!field.optional&&!draft.values[field.key]?.trim())){setError('Preencha os campos obrigatórios.');return;}
     if(module.id==='enrollment'&&entries.some(e=>e.id!==draft.id&&e.moduleId==='enrollment'&&e.studentId===draft.studentId&&e.year===draft.year)){setError('Já existe matrícula neste ano. Edite o registro existente.');return;}
@@ -104,7 +106,7 @@ export function WorkspaceV2({privateMode=false,students,role,entries,onChange}:{
         </form>}
         <div className="flex gap-3 flex-wrap">{!privateMode&&['enrollment','club','olympiad','project'].includes(module.id)&&<button className="text-sm text-blue-700 underline" onClick={exportCsv}>Exportar resumo CSV</button>}<span className="text-sm text-slate-500">{visible.length} registros</span></div>
         {!visible.length&&<p className="text-sm p-5 bg-slate-50 rounded">Nenhum registro neste filtro. Crie um registro para experimentar o fluxo.</p>}
-        {visible.map(e=><article key={e.id} className="border rounded-lg p-3 space-y-2"><div className="flex justify-between gap-2"><div><strong>{e.title}</strong><p className="text-xs text-slate-500">{students.find(s=>s.id===e.studentId)?.fullName} · {e.status} · {e.year}</p></div><button className="text-blue-700 text-sm" onClick={()=>{setDraft({...e,values:{...e.values}});setError('');}}>Editar</button></div><dl className="grid sm:grid-cols-2 gap-2">{module.fields.filter(f=>e.values[f.key]).map(f=><div key={f.key}><dt className="text-xs text-slate-500">{f.label}</dt><dd className="text-sm whitespace-pre-wrap break-words">{e.values[f.key]}</dd></div>)}</dl>{module.id==='support'&&(()=>{const a=frequency(entries,e.id);return <p className="text-sm font-medium">Frequência: {a.rate===null?'Sem sessões':a.rate+'% ('+a.present+'/'+a.total+')'}</p>;})()}<div className="text-xs text-slate-400 break-all">ID: {e.id}</div></article>)}
+        {visible.map(e=><article key={e.id} className="border rounded-lg p-3 space-y-2"><div className="flex justify-between gap-2"><div><strong>{e.title}</strong><p className="text-xs text-slate-500">{students.find(s=>s.id===e.studentId)?.fullName} · {e.status} · {e.year}</p></div><button disabled={e.values.councilActionVersion==='1'} title={e.values.councilActionVersion==='1'?'Edite no fechamento do conselho':undefined} className="text-blue-700 text-sm disabled:text-slate-500" onClick={()=>{setDraft({...e,values:{...e.values}});setError('');}}>{e.values.councilActionVersion==='1'?'Editar no conselho':'Editar'}</button></div><dl className="grid sm:grid-cols-2 gap-2">{module.fields.filter(f=>e.values[f.key]).map(f=><div key={f.key}><dt className="text-xs text-slate-500">{f.label}</dt><dd className="text-sm whitespace-pre-wrap break-words">{e.values[f.key]}</dd></div>)}</dl>{module.id==='support'&&(()=>{const a=frequency(entries,e.id);return <p className="text-sm font-medium">Frequência: {a.rate===null?'Sem sessões':a.rate+'% ('+a.present+'/'+a.total+')'}</p>;})()}<div className="text-xs text-slate-400 break-all">ID: {e.id}</div></article>)}
       </div>
     </div>
   </section>;

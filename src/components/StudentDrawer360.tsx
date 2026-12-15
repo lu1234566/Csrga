@@ -676,7 +676,7 @@ export const StudentDrawer360: React.FC<StudentDrawer360Props> = ({
                             Resolvido
                           </span>
                         ) : (
-                          activeRole !== 'professor' && (
+                          activeRole !== 'professor' && (!rec.councilDecision || activeRole==='coordenacao') && (
                             <button
                               type="button"
                               onClick={() => onResolveFollowUp(rec.id)}

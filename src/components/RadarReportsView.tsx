@@ -1,3 +1,5 @@
+import { CouncilClosing } from './CouncilClosing';
+import { councilDueLabel, lessonsForCouncil, type CouncilDecisionDraft } from '../lib/councilDecision';
 import { StudentMeetingReports } from './StudentMeetingReports';
 import { InstitutionalExport } from './InstitutionalExport';
 import { getTodayIso, formatSchoolDate } from '../lib/schoolDate';
@@ -22,6 +24,7 @@ interface RadarReportsViewProps {
   guideMode?: 'council';
   onSelectStudent: (student: Student) => void;
   onResolveFollowUp: (recordId: string) => void;
+  onSaveCouncilDecision:(draft:CouncilDecisionDraft,existingId?:string)=>string|undefined;
   onConvokeSupport: (student: Student, subject: string) => void;
   onLogReportExport: (title: string, targetId: string) => void;
 }
@@ -35,6 +38,7 @@ export const RadarReportsView: React.FC<RadarReportsViewProps> = ({
   guideMode,
   onSelectStudent,
   onResolveFollowUp,
+  onSaveCouncilDecision,
   onConvokeSupport,
   onLogReportExport,
 }) => {
@@ -95,6 +99,9 @@ export const RadarReportsView: React.FC<RadarReportsViewProps> = ({
     () => dataset.students.filter((s) => s.classCode === selectedClassCode),
     [dataset.students, selectedClassCode]
   );
+
+  const councilDecisions = useMemo(()=>lessonsForCouncil(dataset,selectedClassCode,activeRole),
+    [dataset,selectedClassCode,activeRole]);
 
   const handlePrintReport = () => {
     if (reportMode==='family') return;
@@ -213,7 +220,7 @@ export const RadarReportsView: React.FC<RadarReportsViewProps> = ({
                     {TIMELINE_CATEGORY_LABELS[rec.category]} · {stu.classCode}
                   </p>
                   <p className="text-xs text-slate-700 line-clamp-2">{rec.actionItems}</p>
-                  {activeRole !== 'professor' && (
+                  {activeRole !== 'professor' && (!rec.councilDecision || activeRole==='coordenacao') && (
                     <button
                       type="button"
                       onClick={() => onResolveFollowUp(rec.id)}
@@ -363,6 +370,9 @@ export const RadarReportsView: React.FC<RadarReportsViewProps> = ({
           </div>
         )}
 
+        {reportMode==='council'&&<CouncilClosing key={activeRole+'-'+selectedClassCode+'-'+(dataset.sourceMode??'demo')}
+          students={classCouncilStudents} decisions={councilDecisions} canEdit={activeRole==='coordenacao'}
+          onSave={onSaveCouncilDecision} onResolve={onResolveFollowUp} privateMode={dataset.sourceMode==='local'}/>}
         {/* Printable Document Preview */}
         {reportMode==='family' ? (
           reportStudent ? <StudentMeetingReports key={activeRole+'-'+(dataset.sourceMode??'demo')+'-'+reportStudent.id}
@@ -388,7 +398,7 @@ export const RadarReportsView: React.FC<RadarReportsViewProps> = ({
                     Mentoria360 · Resumo para Conselho de Classe
                   </p>
                   <h3 className="mt-1 text-xl font-semibold text-slate-900">
-                    Turma {selectedClassCode} — {classCouncilStudents.length} Estudantes
+                    Turma {selectedClassCode==='SEM_TURMA'?'Sem turma':selectedClassCode} — {classCouncilStudents.length} Estudantes
                   </h3>
                 </div>
                 <span className="text-xs font-mono text-slate-500 tabular-nums">
@@ -427,6 +437,23 @@ export const RadarReportsView: React.FC<RadarReportsViewProps> = ({
                   </tbody>
                 </table>
               </div>
+              <section aria-label="Decisões na pauta" className="space-y-3">
+                <div className="border-b border-slate-200 pb-2">
+                  <h4 className="text-base font-semibold text-[#193c35]">Decisões e próximos passos</h4>
+                  <p className="text-xs text-slate-600">Circulação interna. Inclui decisões em aberto e concluídas desta turma.</p>
+                </div>
+                {!councilDecisions.length&&<p className="text-xs text-slate-600">Nenhuma decisão registrada para esta turma.</p>}
+                {councilDecisions.map(r=><article key={r.id} className="border rounded-lg p-3 space-y-1.5 break-inside-avoid text-sm">
+                  <header className="flex flex-wrap items-start justify-between gap-2">
+                    <strong>{studentMap.get(r.studentId)?.fullName??'Estudante'}</strong>
+                    <span className="text-xs text-slate-700">{councilDueLabel(r)}</span>
+                  </header>
+                  <p className="text-xs text-slate-600">{r.councilDecision?.term}º trimestre · {r.councilDecision?.subject} · {formatSchoolDate(r.occurredAt.slice(0,10))}</p>
+                  <p className="whitespace-pre-wrap break-words"><strong>Decisão:</strong> {r.summary}</p>
+                  <p className="whitespace-pre-wrap break-words"><strong>Próxima ação:</strong> {r.actionItems}</p>
+                  <p className="text-xs text-slate-700"><strong>Responsável:</strong> {r.followUpOwner||'Não informado'} · <strong>Prazo:</strong> {r.followUpDate?formatSchoolDate(r.followUpDate):'Sem prazo'}</p>
+                </article>)}
+              </section>
             </>
           )}
         </div>}

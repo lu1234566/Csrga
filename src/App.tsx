@@ -1,3 +1,4 @@
+import { makeCouncilEntry, type CouncilDecisionDraft } from './lib/councilDecision';
 import { InstitutionalExport } from './components/InstitutionalExport';
 import { getTodayIso } from './lib/schoolDate';
 import { projectWorkspace, workspaceId } from './lib/workspaceProjection';
@@ -281,6 +282,20 @@ function AppShell() {
     showToast('Registro salvo na linha do tempo.');
   };
 
+  const handleSaveCouncilDecision = (draft:CouncilDecisionDraft,recordId?:string) => {
+    if(authUser||authLoading||activeRole!=='coordenacao') return 'Registro não permitido neste perfil.';
+    const student=viewDataset.students.find(s=>s.id===draft.studentId);
+    const id=recordId ? workspaceId(recordId) : undefined;
+    const existing=id ? workspaceEntries.find(e=>e.id===id) : undefined;
+    if(!student||student.status!=='ativo'||(recordId&&!existing)|| (existing&&existing.year!==student.academicYear)) return 'Estudante ou decisão indisponível.';
+    try {
+      const entry=makeCouncilEntry(draft,{id:existing?.id??crypto.randomUUID(),year:student.academicYear,author:currentUserName,existing});
+      setWorkspaceEntries(prev=>existing?prev.map(e=>e.id===entry.id?entry:e):[...prev,entry]);
+      appendAudit(existing?'DECISAO_CONSELHO_EDITADA':'DECISAO_CONSELHO_CRIADA','workspace',entry.id,'Decisão pedagógica de conselho.');
+      showToast(existing?'Decisão atualizada no Caderno e na pauta.':'Decisão registrada no Caderno e na pauta.');
+    } catch(error) {return error instanceof Error?error.message:'Não foi possível registrar a decisão.';}
+  };
+
   const handleResolveFollowUp = (recordId: string) => {
     if (authUser) {
       const row=dataset.timelineRecords.find(r=>r.id===recordId);
@@ -290,6 +305,8 @@ function AppShell() {
     }
     const entryId = workspaceId(recordId);
     if (entryId) {
+      const entry=workspaceEntries.find(e=>e.id===entryId);
+      if(!entry || entry.status==='Encerrado' || (entry.values.councilActionVersion==='1'&&activeRole!=='coordenacao'))return;
       setWorkspaceEntries(prev=>prev.map(e=>e.id===entryId?{...e,status:e.moduleId==='council'?'Encerrado':'Resolvido',updatedAt:new Date().toISOString()}:e));
       appendAudit('ENCAMINHAMENTO_RESOLVIDO','workspace',entryId,'Encaminhamento marcado como resolvido.');
       showToast('Encaminhamento marcado como resolvido.');
@@ -569,6 +586,7 @@ function AppShell() {
               }}
               onResolveFollowUp={handleResolveFollowUp}
               onConvokeSupport={handleConvokeSupport}
+              onSaveCouncilDecision={handleSaveCouncilDecision}
               onLogReportExport={(label, targetId) =>
                 appendAudit('EXPORTACAO_RELATORIO', 'report', targetId, label)
               }

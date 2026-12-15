@@ -102,7 +102,7 @@ export function OrientationNotebook({dataset,role,mode,onDirectory,onOpenStudent
               <span className={selected.followUpDate&&selected.followUpDate<=today?'notebook-urgent':''}><Clock3 size={14} aria-hidden="true"/>{stateLabel(selected.followUpDate)}{selected.followUpDate?' · '+shortDate(selected.followUpDate):''}</span>
             </div>
             <p>{(selected.actionItems??'').trim() || selected.summary}</p>
-            <small>Registrado por {selected.authorName || 'Equipe escolar'}</small>
+            <small>{selected.followUpOwner ? 'Responsável: '+selected.followUpOwner : 'Registrado por '+(selected.authorName || 'Equipe escolar')}</small>
           </div>
           <div className="notebook-section-head notebook-timeline-head"><h3>Linha do tempo</h3><span>Registros recentes</span></div>
           <ol className="notebook-timeline">{recent.map(event=><li key={event.id}>

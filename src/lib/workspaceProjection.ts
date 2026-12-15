@@ -1,3 +1,4 @@
+import { canSeeManagedCouncilDecision } from './councilDecision';
 import { getTodayIso } from './schoolDate';
 import { frequency, permitted, type WorkspaceEntry } from '../components/WorkspaceV2';
 import type { ClassCode, HubDataset, StaffRole, MilestoneStatus, SupportStatus } from '../types/pedagogical';
@@ -20,7 +21,7 @@ export function projectWorkspace(base:HubDataset, entries:WorkspaceEntry[], role
   const enrollments = new Map(enrollmentCandidates.map(e => [e.studentId,e]));
   const current = entries.filter(e => known.has(e.studentId) &&
     e.year === (enrollments.get(e.studentId)?.year ?? known.get(e.studentId)?.academicYear));
-  const councils = new Map(current.filter(e => e.moduleId === 'council' && e.status === 'Acompanhamento').map(e => [e.studentId,e]));
+  const councils = new Map(current.filter(e => e.moduleId === 'council' && e.status === 'Acompanhamento' && e.values.councilActionVersion!=='1').map(e => [e.studentId,e]));
   const students = base.students.map(s => {
     const enrollment = enrollments.get(s.id);
     return {...s, ...(enrollment ? {
@@ -54,7 +55,19 @@ export function projectWorkspace(base:HubDataset, entries:WorkspaceEntry[], role
       supportPlans.push({id:projected(e.id),studentId:s.id,classCode:s.classCode,subject:e.values.subject??'',status,attendanceRate:attendance.rate??0,attendanceRecorded:attendance.rate!==null,hasPei:s.hasPei});
     }
     if (e.moduleId === 'task' || e.moduleId === 'council') {
-      timelineRecords.push({id:projected(e.id),studentId:s.id,classCode:s.classCode,authorUid:'workspace',authorName:e.values.owner||'Gestão V2',category:e.moduleId==='council'?'class_council':'observation',occurredAt:e.updatedAt.slice(0,10),summary:e.title,actionItems:e.moduleId === 'task' ? e.values.details||'' : 'Consultar Gestão V2.',followUpDate:e.values.deadline||'',followUpStatus:['Resolvido','Encerrado'].includes(e.status)?'resolvido':e.status==='Em andamento'?'em_progresso':'aberto',visibilityLevel:'geral'});
+      const decision = e.moduleId==='council' && e.values.councilActionVersion==='1';
+      if(decision&&!canSeeManagedCouncilDecision(role)) continue;
+      timelineRecords.push({
+        id:projected(e.id), studentId:s.id, classCode:s.classCode, authorUid:'workspace',
+        authorName:e.values.recordedBy || (decision ? 'Coordenação' : 'Gestão V2'),
+        followUpOwner:e.values.owner||undefined, category:e.moduleId==='council'?'class_council':'observation',
+        occurredAt:decision ? (e.values.decidedOn||e.updatedAt.slice(0,10)) : e.updatedAt.slice(0,10),
+        summary:decision ? (e.values.notes||e.title) : e.title,
+        actionItems:decision ? (e.values.action||'') : e.moduleId === 'task' ? e.values.details||'' : 'Consultar Gestão V2.',
+        followUpDate:e.values.deadline||'', followUpStatus:['Resolvido','Encerrado'].includes(e.status)?'resolvido':e.status==='Em andamento'?'em_progresso':'aberto',
+        visibilityLevel:decision?'mentoria':'geral',
+        ...(decision ? {councilDecision:{term:e.values.term||'',subject:e.values.subject||'Geral'}} : {}),
+      });
     }
   }
   const classRows = base.classes.map(c => ({...c,studentCount:students.filter(s=>s.classCode===c.code).length}));

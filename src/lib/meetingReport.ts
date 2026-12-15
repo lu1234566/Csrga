@@ -68,7 +68,9 @@ export function buildMeetingReport({dataset,student,role,audience,period,approve
     .sort((a,b)=>(a.followUpDate||'9999').localeCompare(b.followUpDate||'9999'));
   const projects=dataset.milestones.filter(m=>m.studentId===student.id);
   const supports=dataset.supportPlans.filter(s=>s.studentId===student.id);
-  const author = (r: TimelineRecord) => staff && r.authorName ? ' · Registro: '+r.authorName : '';
+  const author = (r: TimelineRecord) => staff
+    ? [r.followUpOwner&&'Responsável: '+r.followUpOwner,r.authorName&&'Registro: '+r.authorName].filter(Boolean).map(s=>' · '+s).join('')
+    : '';
   const dueState = (r: TimelineRecord) => !r.followUpDate ? 'Sem prazo'
     : r.followUpDate.slice(0,10)<today ? 'Prazo vencido' : r.followUpDate.slice(0,10)===today ? 'Para hoje' : 'Agendado';
   const sections: ReportSection[] = [
