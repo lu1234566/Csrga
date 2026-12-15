@@ -13,7 +13,7 @@ test('cofre: arquivo sintético, bloqueio no reload e recuperação com a senha'
   await page.getByLabel('Confirmar senha').fill(password);
   await page.getByRole('button',{name:'Importar e salvar base real'}).click();
   await expect(page.locator('#role-switcher')).toBeDisabled();
-  await page.getByRole('button',{name:'Ver todas as turmas'}).click();
+  await page.getByRole('button',{name:'Ver todos os estudantes'}).click();
   await expect(page.getByText('Pessoa Fictícia',{exact:true}).first()).toBeVisible();
   await expect(page.locator('#role-switcher')).toBeDisabled();
   await page.reload();
@@ -25,7 +25,7 @@ test('cofre: arquivo sintético, bloqueio no reload e recuperação com a senha'
   await page.getByLabel('Senha do cofre').fill(password);
   await page.getByRole('button',{name:'Desbloquear base real'}).click();
   await expect(page.locator('#role-switcher')).toBeDisabled();
-  await page.getByRole('button',{name:'Ver todas as turmas'}).click();
+  await page.getByRole('button',{name:'Ver todos os estudantes'}).click();
   await expect(page.getByText('Pessoa Fictícia',{exact:true}).first()).toBeVisible();
 });
 

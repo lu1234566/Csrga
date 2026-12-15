@@ -52,7 +52,7 @@ test('cofre guarda decisão aprovada após recarregar e desbloquear',async({page
  await page.getByLabel('Confirmar senha').fill('senha-longa-apenas-para-teste');
  await page.getByRole('button',{name:'Importar e salvar base real'}).click();
  await expect(page.getByRole('button',{name:'Bloquear base'})).toBeVisible();
- const radar=page.getByRole('navigation',{name:'Navegação principal'}).getByRole('button',{name:/Radar/});
+ const radar=page.getByRole('navigation',{name:'Navegação principal'}).getByRole('button',{name:/Relatórios/});
  await radar.click();
  await page.getByRole('button',{name:'Resumo para Conselho de Classe'}).click();
  await page.getByLabel('Selecionar turma para Conselho de Classe').selectOption(turma);

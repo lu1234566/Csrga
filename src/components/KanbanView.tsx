@@ -16,6 +16,8 @@ import {
 
 interface KanbanViewProps {
   dataset: HubDataset;
+  selectedClass?: ClassCode|'ALL';
+  onClassChange?: (code:ClassCode|'ALL')=>void;
   activeRole: StaffRole;
   onUpdateMilestoneStatus: (milestoneId: string, status: MilestoneStatus) => void;
   onSelectStudent: (student: Student) => void;
@@ -45,12 +47,16 @@ const COLUMNS: {
 
 export const KanbanView: React.FC<KanbanViewProps> = ({
   dataset,
+  selectedClass,
+  onClassChange,
   activeRole,
   onUpdateMilestoneStatus,
   onSelectStudent,
 }) => {
   const [typeFilter, setTypeFilter] = useState<MilestoneType | 'ALL'>('ALL');
-  const [classFilter, setClassFilter] = useState<ClassCode | 'ALL'>('ALL');
+  const [localClass, setLocalClass] = useState<ClassCode | 'ALL'>('ALL');
+  const classFilter=selectedClass??localClass;
+  const setClassFilter=onClassChange??setLocalClass;
   const [queryText, setQueryText] = useState('');
 
   const studentMap = useMemo(() => {

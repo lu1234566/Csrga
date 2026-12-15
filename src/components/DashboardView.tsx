@@ -34,6 +34,7 @@ type QuickPreset = 'all' | 'urgent' | 'project_risk' | 'support_risk' | 'pei' | 
 
 interface DashboardViewProps {
   dataset: HubDataset;
+  compact?: boolean;
   activeRole: StaffRole;
   classFilter: ClassCode | 'ALL';
   onClassFilterChange: (value: ClassCode | 'ALL') => void;
@@ -105,6 +106,7 @@ function renderMilestoneProgress(ms: AcademicMilestone) {
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
   dataset,
+  compact=false,
   activeRole,
   classFilter,
   onClassFilterChange,
@@ -113,6 +115,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onJumpToRadar,
   onJumpToKanban,
 }) => {
+  const [showIndicators,setShowIndicators]=useState(false);
+  const [showAdvanced,setShowAdvanced]=useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [interestFilter, setInterestFilter] = useState<string>('ALL');
   const [quickPreset, setQuickPreset] = useState<QuickPreset>('all');
@@ -341,14 +345,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             conversa em segundos.
           </p>
         </div>
-        <span className="text-xs font-mono text-slate-500 tabular-nums">
+        {!compact&&<span className="text-xs font-mono text-slate-500 tabular-nums">
           {dataset.sourceInfo ? `${dataset.sourceInfo.documentLinks} links de origem (${dataset.legacyLinks.length} associados)` : `${dataset.legacyLinks.length} links demonstrativos`}
-        </span>
+        </span>}
       </div>
 
       {dataset.sourceMode === 'local' && <p className="text-xs text-slate-600 rounded bg-blue-50 p-3">Dados das planilhas de 2026. A ficha Origem contém os textos originais. Indicadores de risco, presença e prazos contam apenas registros estruturados nesta sessão; zero não significa ausência de pendências.</p>}
+      {compact&&<button type="button" className="notebook-secondary" aria-expanded={showIndicators} onClick={()=>setShowIndicators(!showIndicators)}>{showIndicators?'Ocultar indicadores':'Ver indicadores pedagógicos'}</button>}
       {/* KPI Strip — Clean Single-Elevation Interactive Summary */}
-      <section
+      {(!compact||showIndicators)&&<section
         aria-label="Indicadores pedagógicos"
         className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 bg-white border border-slate-200 rounded-xl divide-y sm:divide-y-0 sm:divide-x divide-slate-200 overflow-hidden"
       >
@@ -441,13 +446,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             Abrir no Radar Pedagógico →
           </p>
         </button>
-      </section>
+      </section>}
 
       {/* Filter & Instant Search Bar */}
       <section className="bg-white border border-slate-200 rounded-xl p-4 space-y-3.5">
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
           {/* Class Selector */}
-          <div
+          {!compact&&<div
             role="group"
             aria-label="Filtrar por turma"
             className="flex flex-wrap sm:flex-nowrap items-center gap-1 p-1 bg-slate-100 rounded-lg"
@@ -477,10 +482,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 {cls.code === 'SEM_TURMA' ? 'Sem turma definida' : cls.code} ({cls.studentCount})
               </button>
             ))}
-          </div>
+          </div>}
 
           {/* Search + Area + Mode */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1 xl:max-w-2xl">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1">
             <div className="relative flex-1">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <label htmlFor="student-search" className="sr-only">
@@ -496,7 +501,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               />
             </div>
 
-            <div className="w-full sm:w-48">
+            {(!compact||showAdvanced)&&<div className="w-full sm:w-48">
               <label htmlFor="interest-filter" className="sr-only">
                 Filtrar por área de interesse
               </label>
@@ -513,8 +518,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   </option>
                 ))}
               </select>
-            </div>
+            </div>}
 
+            {compact&&<button className="notebook-secondary" type="button" aria-expanded={showAdvanced} onClick={()=>setShowAdvanced(!showAdvanced)}>{showAdvanced?'Ocultar filtros':'Mais filtros'}</button>}
             <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg shrink-0 self-start sm:self-auto">
               <button
                 type="button"
@@ -549,7 +555,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
 
         {/* 1-Click Quick Focus Presets */}
-        <div
+        {(!compact||showAdvanced)&&<div
           role="group"
           aria-label="Filtros rápidos de atenção"
           className="pt-3 border-t border-slate-100 flex flex-wrap items-center gap-2 text-xs"
@@ -579,7 +585,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               {preset.label}
             </button>
           ))}
-        </div>
+        </div>}
       </section>
 
       {/* Results Count + Clear */}
@@ -590,14 +596,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <strong className="font-semibold text-slate-800">{filteredStudents.length}</strong>{' '}
           estudante(s)
         </span>
-        {(searchQuery || interestFilter !== 'ALL' || quickPreset !== 'all' || classFilter !== 'ALL') && (
+        {(searchQuery || interestFilter !== 'ALL' || quickPreset !== 'all' || (!compact&&classFilter !== 'ALL')) && (
           <button
             type="button"
             onClick={() => {
               setSearchQuery('');
               setInterestFilter('ALL');
               setQuickPreset('all');
-              onClassFilterChange('ALL');
+              if(!compact)onClassFilterChange('ALL');
             }}
             className="text-blue-700 hover:text-blue-900 font-medium"
           >
@@ -621,7 +627,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               setSearchQuery('');
               setInterestFilter('ALL');
               setQuickPreset('all');
-              onClassFilterChange('ALL');
+              if(!compact)onClassFilterChange('ALL');
             }}
             className="mt-4 px-4 py-2 text-xs font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors"
           >

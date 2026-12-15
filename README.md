@@ -23,3 +23,6 @@ O Playwright roda contra o build de demonstração em loopback. Os perfis de men
 - **Institucional (desligado por padrão):** configure um Firebase isolado conforme [segurança](security_spec.md). O servidor decide papel e turmas, registra consultas sensíveis e exportações, e as regras validam registros filhos sem regravar a ficha do estudante. A Gestão V2 institucional e a impressão familiar institucional não estão liberadas. Não há homologação nem implantação automática.
 
 A logo fornecida é usada na navegação e nos relatórios. Não se presume aprovação institucional de um deploy por constar a identidade visual.
+
+## Experiência de uso
+A abertura normal começa pela escolha de turma ou busca de estudante. A barra de contexto mantém a turma selecionada, e os relatórios têm área própria. Veja [reformulação da navegação e resultados dos testes](docs/OVERHAUL_NAVEGACAO_2026-12-15.md).

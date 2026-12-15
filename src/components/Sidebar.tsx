@@ -1,6 +1,8 @@
 import React from 'react';
 import {
   Kanban,
+  Home,
+  FileText,
   LayoutGrid,
   LogIn,
   LogOut,
@@ -48,9 +50,11 @@ const NAV_ITEMS: {
   hint: string;
   icon: React.FC<{ className?: string }>;
 }[] = [
-  { id: 'dashboard', label: 'Painel & Turmas', hint: 'Caderno e lista de estudantes', icon: LayoutGrid },
+  { id: 'home', label: 'Início', hint: 'Escolher turma', icon: Home },
+  { id: 'dashboard', label: 'Estudantes', hint: 'Lista e caderno', icon: LayoutGrid },
   { id: 'kanban', label: 'Central de Projetos', hint: 'PP, CAS e Extended Essay', icon: Kanban },
-  { id: 'radar', label: 'Radar & Relatórios', hint: 'Pendências e pauta PDF', icon: Radar },
+  { id: 'radar', label: 'Radar pedagógico', hint: 'Pendências e alertas', icon: Radar },
+  { id: 'reports', label: 'Relatórios', hint: 'Individual, turma e conselho', icon: FileText },
   { id: 'workspace', label: 'Gestão V2', hint: 'Matrículas, tarefas e módulos', icon: LayoutGrid },
   { id: 'governance', label: 'Governança & ETL', hint: 'LGPD, auditoria e scripts', icon: ShieldCheck },
 ];
@@ -74,7 +78,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const isEventsOnly = activeRole === 'apoio_eventos';
 
   const getCountForItem = (id: ActiveView): number | null => {
-    if (isEventsOnly) return null;
+    if (isEventsOnly || activeView==='home') return null;
     if (id === 'dashboard') return counts.totalStudents;
     if (id === 'kanban') return counts.projectsAttention;
     if (id === 'radar') return counts.radarPending;
@@ -82,7 +86,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   };
 
   const content = (roleControlId:string) => (
-    <div className="flex flex-col h-full bg-[#123732] border-r border-[#27534b] w-64 shrink-0">
+    <div className="flex flex-col h-full bg-[#122c47] border-r border-[#29465f] w-64 shrink-0">
       <div className="h-16 px-5 flex items-center justify-between border-b border-[#a1aca0]/40">
         <div className="flex items-center gap-2.5 min-w-0">
           <img src="/brand/positivo-internacional.jpg" alt="Colégio Positivo Internacional" className="w-10 h-10 rounded-lg object-contain bg-white shrink-0" />
@@ -106,7 +110,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           const isActive = activeView === item.id;
           const disabledForEvents = (isEventsOnly && item.id !== 'dashboard') || (item.id === 'governance' && activeRole !== 'coordenacao');
           const count = getCountForItem(item.id);
-          if (authUser && item.id === 'workspace') return null;
+          if (disabledForEvents || (authUser && item.id === 'workspace')) return null;
 
           return (
             <button
@@ -120,10 +124,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
               aria-current={isActive ? 'page' : undefined}
               className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 text-left rounded-lg transition-colors duration-75 ${
                 isActive
-                  ? 'bg-[#e8ede1] text-[#173c32]'
+                  ? 'bg-white text-[#123452]'
                   : disabledForEvents
                     ? 'text-slate-300 cursor-not-allowed'
-                    : 'text-slate-100 hover:bg-[#25554c] hover:text-white'
+                    : 'text-slate-100 hover:bg-[#244765] hover:text-white'
               }`}
             >
               <div className="flex items-center gap-3 min-w-0">
@@ -173,7 +177,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         )}
       </nav>
 
-      <div className="p-4 border-t border-[#a1aca0]/40 space-y-3 bg-[#e6e9df]">
+      <div className="p-4 border-t border-[#a1aca0]/40 space-y-3 bg-[#edf2f6]">
         <div>
           <label
             htmlFor={roleControlId}

@@ -1,3 +1,5 @@
+import { canUseStaffReport } from '../lib/meetingReport';
+import { scopeDataset, type ClassScope } from '../lib/classScope';
 import { CouncilClosing } from './CouncilClosing';
 import { councilDueLabel, lessonsForCouncil, type CouncilDecisionDraft } from '../lib/councilDecision';
 import { StudentMeetingReports } from './StudentMeetingReports';
@@ -22,6 +24,9 @@ interface RadarReportsViewProps {
   initialReportStudentId?: string | null;
   institutionalMode?:boolean;
   guideMode?: 'council';
+  scope?: ClassScope;
+  section?: 'radar'|'reports'|'both';
+  onOpenReports?:()=>void;
   onSelectStudent: (student: Student) => void;
   onResolveFollowUp: (recordId: string) => void;
   onSaveCouncilDecision:(draft:CouncilDecisionDraft,existingId?:string)=>string|undefined;
@@ -30,23 +35,27 @@ interface RadarReportsViewProps {
 }
 
 export const RadarReportsView: React.FC<RadarReportsViewProps> = ({
-  dataset,
+  dataset: fullDataset,
   activeRole,
   currentUserUid,
   initialReportStudentId,
   institutionalMode=false,
   guideMode,
+  scope='ALL',
+  section='both',
+  onOpenReports,
   onSelectStudent,
   onResolveFollowUp,
   onSaveCouncilDecision,
   onConvokeSupport,
   onLogReportExport,
 }) => {
-  const [reportMode, setReportMode] = useState<'family' | 'council' | 'dietary'>('family');
+  const dataset=useMemo(()=>scopeDataset(fullDataset,scope),[fullDataset,scope]);
+  const [reportMode, setReportMode] = useState<'family' | 'batch' | 'council' | 'dietary'>(guideMode==='council'?'council':'family');
   const [selectedStudentId, setSelectedStudentId] = useState<string>(
-    initialReportStudentId || dataset.students[0]?.id || ''
+    initialReportStudentId || (section==='both'?dataset.students[0]?.id:'') || ''
   );
-  const [selectedClassCode, setSelectedClassCode] = useState<ClassCode>('1MIN1');
+  const [selectedClassCode, setSelectedClassCode] = useState<ClassCode>(scope==='ALL'?(dataset.classes[0]?.code??'1MIN1'):scope);
   const [subjects, setSubjects] = useState<Record<string,string>>({});
   const [printNotice, setPrintNotice] = useState<string | null>(null);
 
@@ -93,7 +102,7 @@ export const RadarReportsView: React.FC<RadarReportsViewProps> = ({
   );
 
   // Selected student for 1-Click Family Report
-  const reportStudent = studentMap.get(selectedStudentId) || dataset.students[0];
+  const reportStudent = studentMap.get(selectedStudentId) || (reportMode==='batch'||section==='both'?dataset.students[0]:undefined);
 
   const classCouncilStudents = useMemo(
     () => dataset.students.filter((s) => s.classCode === selectedClassCode),
@@ -104,7 +113,7 @@ export const RadarReportsView: React.FC<RadarReportsViewProps> = ({
     [dataset,selectedClassCode,activeRole]);
 
   const handlePrintReport = () => {
-    if (reportMode==='family') return;
+    if (reportMode==='family'||reportMode==='batch') return;
     const label = reportMode === 'dietary' ? 'Orientações alimentares para eventos' : `Resumo de Conselho — Turma ${selectedClassCode}`;
     if (dataset.sourceMode === 'local' && !window.confirm('Confirme que o destinatário é autorizado. O PDF fica fora do cofre local.')) return;
     if (reportMode === 'dietary' && activeRole !== 'coordenacao') return;
@@ -117,7 +126,8 @@ export const RadarReportsView: React.FC<RadarReportsViewProps> = ({
   return (
     <div className="space-y-8">
       {/* Pedagogical Radar Queues */}
-      {!guideMode && <section className="grid grid-cols-1 xl:grid-cols-3 gap-5 no-print">
+      {section==='radar'&&<header className="page-heading no-print"><div><h1>Radar pedagógico</h1><p>Prioridades que precisam de acompanhamento.</p></div><button className="notebook-secondary" onClick={onOpenReports}>Abrir relatórios</button></header>}
+      {!guideMode && section!=='reports' && <section className="grid grid-cols-1 xl:grid-cols-3 gap-5 no-print">
         {/* Queue 1: Council drop without support */}
         <div className="bg-white border border-slate-200 rounded-xl flex flex-col">
           <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
@@ -272,7 +282,7 @@ export const RadarReportsView: React.FC<RadarReportsViewProps> = ({
       </section>}
 
       {/* 1-Click Printable / PDF Report Generator */}
-      {institutionalMode ? <InstitutionalExport role={activeRole} students={dataset.students}/> : <section className="bg-white border border-slate-200 rounded-xl overflow-hidden print-only-container">
+      {section!=='radar' && (institutionalMode ? <InstitutionalExport role={activeRole} students={fullDataset.students} scope={scope}/> : <section className="bg-white border border-slate-200 rounded-xl overflow-hidden print-only-container">
         <div className="p-5 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-4 no-print">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
@@ -283,7 +293,7 @@ export const RadarReportsView: React.FC<RadarReportsViewProps> = ({
             </p>
           </div>
 
-          {reportMode!=='family'&&<button
+          {(reportMode==='council'||reportMode==='dietary')&&<button
             type="button"
             onClick={handlePrintReport}
             className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
@@ -295,7 +305,7 @@ export const RadarReportsView: React.FC<RadarReportsViewProps> = ({
 
         {/* Report Controls */}
         <div className="p-5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center gap-4 no-print">
-          <div className="flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg">
+          <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-200/70 rounded-lg">
             <button
               type="button"
               onClick={() => setReportMode('family')}
@@ -307,6 +317,7 @@ export const RadarReportsView: React.FC<RadarReportsViewProps> = ({
             >
               Relatório individual
             </button>
+            {section==='reports'&&canUseStaffReport(activeRole)&&<button type="button" aria-pressed={reportMode==='batch'} onClick={()=>setReportMode('batch')} className={`px-3 py-1.5 text-xs font-medium rounded-md ${reportMode==='batch'?'bg-white text-slate-900 shadow-xs':'text-slate-600 hover:text-slate-900'}`}>PDFs por turma (ZIP)</button>}
             <button
               type="button"
               onClick={() => setReportMode('council')}
@@ -324,7 +335,7 @@ export const RadarReportsView: React.FC<RadarReportsViewProps> = ({
           {reportMode === 'family' ? (
             <div className="min-w-0 max-w-full">
               <div className="min-w-0">
-                <label htmlFor="report-student-select" className="sr-only">
+                <label htmlFor="report-student-select" className="block text-xs font-semibold mb-1">
                   Selecionar estudante para pauta
                 </label>
                 <select
@@ -333,6 +344,7 @@ export const RadarReportsView: React.FC<RadarReportsViewProps> = ({
                   onChange={(e) => setSelectedStudentId(e.target.value)}
                   className="max-w-full px-3 py-1.5 text-xs font-medium bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
                 >
+                  {section!=='both'&&<option value="">Escolha um estudante</option>}
                   {dataset.students.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.fullName} ({s.classCode} · {s.raCode})
@@ -345,7 +357,7 @@ export const RadarReportsView: React.FC<RadarReportsViewProps> = ({
             </div>
           ) : reportMode === 'council' ? (
             <div>
-              <label htmlFor="report-class-select" className="sr-only">
+              <label htmlFor="report-class-select" className="block text-xs font-semibold mb-1">
                 Selecionar turma para Conselho de Classe
               </label>
               <select
@@ -374,10 +386,10 @@ export const RadarReportsView: React.FC<RadarReportsViewProps> = ({
           students={classCouncilStudents} decisions={councilDecisions} canEdit={activeRole==='coordenacao'}
           onSave={onSaveCouncilDecision} onResolve={onResolveFollowUp} privateMode={dataset.sourceMode==='local'}/>}
         {/* Printable Document Preview */}
-        {reportMode==='family' ? (
-          reportStudent ? <StudentMeetingReports key={activeRole+'-'+(dataset.sourceMode??'demo')+'-'+reportStudent.id}
-            dataset={dataset} role={activeRole} student={reportStudent} onLogReportExport={onLogReportExport}/>
-            : <p className="p-6 text-sm">Nenhum estudante disponível para relatório.</p>
+        {(reportMode==='family'||reportMode==='batch') ? (
+          reportStudent ? <StudentMeetingReports key={activeRole+'-'+(dataset.sourceMode??'demo')+'-'+reportStudent.id+'-'+reportMode}
+            dataset={fullDataset} scope={scope} mode={section==='both'?'both':reportMode==='batch'?'batch':'single'} role={activeRole} student={reportStudent} onLogReportExport={onLogReportExport}/>
+            : <p className="p-6 text-sm">{dataset.students.length ? 'Selecione o estudante para configurar e revisar o relatório.' : 'Nenhum estudante disponível para relatório.'}</p>
         ) : <div className="p-6 md:p-8 space-y-6" data-testid="printable-report-preview">
           <div className="flex items-center gap-3 border-b border-slate-200 pb-4">
             <img src="/brand/positivo-internacional.jpg" alt="" className="w-12 h-12 object-contain" />
@@ -457,7 +469,7 @@ export const RadarReportsView: React.FC<RadarReportsViewProps> = ({
             </>
           )}
         </div>}
-      </section>}
+      </section>)}
     </div>
   );
 };

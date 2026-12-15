@@ -52,7 +52,8 @@ export function WorkspaceV2({privateMode=false,students,role,entries,onChange}:{
   const [notice,setNotice]=useState('');
   const today=getTodayIso();
   if(!module)return null;
-  const all=entries.filter(e=>permitted(e.moduleId,role)&&
+  const studentIds=new Set(students.map(s=>s.id));
+  const all=entries.filter(e=>studentIds.has(e.studentId)&&permitted(e.moduleId,role)&&
     (e.values.councilActionVersion!=='1'||canSeeManagedCouncilDecision(role)));
   const visible=all.filter(e=>e.moduleId===module.id && e.year===year && (!studentFilter||e.studentId===studentFilter) && (!query||[e.title,e.status,students.find(s=>s.id===e.studentId)?.fullName].join(' ').toLowerCase().includes(query.toLowerCase())));
   const late=all.filter(e=>e.year===year&&e.values.deadline&&e.values.deadline<today&&!['Resolvido','Concluído','Encerrado','Aceita','Recusada','Entrega','Cancelada'].includes(e.status)).length;

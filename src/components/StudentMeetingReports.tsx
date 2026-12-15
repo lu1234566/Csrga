@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Download, FolderDown } from 'lucide-react';
+import type { ClassScope } from '../lib/classScope';
 import type { HubDataset, StaffRole, Student } from '../types/pedagogical';
 import {
   buildMeetingReport, canUseStaffReport, canUseSourceReport, reviewableReportRecords, selectBatchStudents,
@@ -10,7 +11,7 @@ import { formatSchoolDate, getTodayIso } from '../lib/schoolDate';
 import { TIMELINE_CATEGORY_LABELS } from '../lib/pedagogicalLogic';
 
 interface Props {
-  dataset:HubDataset; role:StaffRole; student:Student;
+  dataset:HubDataset; role:StaffRole; student:Student; scope?:ClassScope; mode?:'single'|'batch'|'both';
   onLogReportExport:(title:string,targetId:string)=>void;
 }
 
@@ -25,8 +26,8 @@ const explain = (audience:ReportAudience) => audience==='source'
   ? 'Uso interno: histórico pedagógico e encaminhamentos visíveis. Ocorrências, PEI, alertas de saúde e notas restritas ficam fora.'
   : 'Para família: não inclui PEI, saúde, ocorrências, notas restritas ou registros de mentoria. Revise e escolha os registros gerais que podem sair.';
 
-export function StudentMeetingReports({dataset,role,student,onLogReportExport}:Props){
-  const [audience,setAudience] = useState<ReportAudience>('family');
+export function StudentMeetingReports({dataset,role,student,scope='ALL',mode='both',onLogReportExport}:Props){
+  const [audience,setAudience] = useState<ReportAudience>(mode==='batch'?'staff':'family');
   const [period,setPeriod] = useState<ReportPeriod>({from:'',to:''});
   const [reviewed,setReviewed] = useState<string[]>([]);
   const [batchType,setBatchType] = useState<'class'|'selected'>('class');
@@ -52,9 +53,10 @@ export function StudentMeetingReports({dataset,role,student,onLogReportExport}:P
 
   const report=build(student,reviewed);
   const records=reviewableReportRecords(dataset,student.id,role).sort((a,b)=>b.occurredAt.localeCompare(a.occurredAt));
-  const classList=[...new Set(dataset.students.map(s=>s.classCode))].sort();
-  const visibleBatch = selectBatchStudents(dataset.students,batchType==='class'?{scope:'class',classCode:batchClass}:{scope:'selected',studentIds:selected});
-  const matching=dataset.students.filter(s=>fold(`${s.fullName} ${s.classCode} ${s.raCode}`).includes(fold(search.trim())));
+  const eligibleStudents=scope==='ALL'?dataset.students:dataset.students.filter(s=>s.classCode===scope);
+  const classList=[...new Set(eligibleStudents.map(s=>s.classCode))].sort();
+  const visibleBatch = selectBatchStudents(eligibleStudents,batchType==='class'?{scope:'class',classCode:batchClass}:{scope:'selected',studentIds:selected});
+  const matching=eligibleStudents.filter(s=>fold(`${s.fullName} ${s.classCode} ${s.raCode}`).includes(fold(search.trim())));
 
   async function exportReport(batch:boolean) {
     if (busy || badRange || (batch&&(!canUseStaffReport(role)||!visibleBatch.length))) return;
@@ -111,7 +113,7 @@ export function StudentMeetingReports({dataset,role,student,onLogReportExport}:P
         <p className="text-xs text-slate-700">{explain(safeAudience)} O período limita o histórico; encaminhamentos selecionados em aberto continuam visíveis.</p>
         {privateMode&&canUseStaffReport(role)&&!sourceAllowed&&<p className="text-xs text-slate-700">O anexo integral exige o aplicativo local (localhost) e uma base nova com a separação de pendências.</p>}
         {badRange&&<p role="alert" className="text-xs font-semibold text-red-800">O início do período deve ser anterior ou igual ao fim.</p>}
-        {safeAudience==='family'&&<details className="rounded border border-slate-200 bg-white p-3 text-xs">
+        {mode!=='batch'&&safeAudience==='family'&&<details className="rounded border border-slate-200 bg-white p-3 text-xs">
           <summary className="cursor-pointer font-semibold">Revisar registros para a família ({reviewed.length} selecionados)</summary>
           {!records.length&&<p className="pt-2">Nenhum registro geral elegível.</p>}
           <div className="mt-2 max-h-60 overflow-auto divide-y divide-slate-100">
@@ -126,12 +128,12 @@ export function StudentMeetingReports({dataset,role,student,onLogReportExport}:P
             </label>)}
           </div>
         </details>}
-        <button type="button" className={button} disabled={badRange||busy} onClick={()=>void exportReport(false)}>
+        {mode!=='batch'&&<button type="button" className={button} disabled={badRange||busy} onClick={()=>void exportReport(false)}>
           <Download size={16} aria-hidden="true"/> Baixar PDF individual
-        </button>
+        </button>}
       </fieldset>
 
-      {canUseStaffReport(role)&&<details className="rounded-lg border border-[#d9d5c8] bg-white p-4">
+      {mode!=='single'&&canUseStaffReport(role)&&<details open={mode==='batch'?true:undefined} className="rounded-lg border border-[#d9d5c8] bg-white p-4">
         <summary className="cursor-pointer font-semibold text-sm text-[#193c35]">Exportar uma turma ou escolher estudantes</summary>
         <fieldset disabled={busy} className="mt-3 space-y-3">
           <legend className="sr-only">Configurar lote</legend>
@@ -170,7 +172,7 @@ export function StudentMeetingReports({dataset,role,student,onLogReportExport}:P
       {status&&<p role="status" className="text-xs font-medium text-emerald-800">{status}</p>}
       {error&&<p role="alert" className="text-xs font-semibold text-red-800">{error}</p>}
     </div>
-    {!badRange&&<article className="px-5 py-6 sm:px-8 space-y-5" aria-label="Prévia do relatório individual">
+    {mode!=='batch'&&!badRange&&<article className="px-5 py-6 sm:px-8 space-y-5" aria-label="Prévia do relatório individual">
       <header className="border-b border-slate-200 pb-4">
         <p className="text-xs font-semibold text-[#466457]">{report.mode}</p>
         <h3 className="text-2xl font-semibold mt-1">{report.name}</h3>

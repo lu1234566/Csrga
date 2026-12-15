@@ -9,9 +9,11 @@ import { auth, firebaseEnabled, fetchInstitutionalDataset, fetchInstitutionalPei
 import { WorkspaceV2, type WorkspaceEntry } from './components/WorkspaceV2';
 import { readPrivateBase } from './lib/privateImport';
 import { hasPrivateVault, writePrivateVault, openPrivateVault, removePrivateVault } from './lib/privateVault';
-import { Menu, Plus } from 'lucide-react';
+import { Home, Menu, Plus } from 'lucide-react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Sidebar } from './components/Sidebar';
+import { ClassHome } from './components/ClassHome';
+import { scopeDataset } from './lib/classScope';
 import { OrientationNotebook } from './components/OrientationNotebook';
 import { DashboardView } from './components/DashboardView';
 import { StudentDrawer360 } from './components/StudentDrawer360';
@@ -44,9 +46,11 @@ import type {
 
 
 const VIEW_BREADCRUMBS: Record<ActiveView, string> = {
-  dashboard: 'Acompanhamento pedagógico',
+  home: 'Início',
+  reports: 'Relatórios',
+  dashboard: 'Estudantes e acompanhamento',
   kanban: 'Central de Projetos (Kanban)',
-  radar: 'Radar Pedagógico & Relatórios',
+  radar: 'Radar pedagógico',
   governance: 'Governança LGPD & Saneamento ETL',
   workspace: 'Gestão pedagógica / V2',
 };
@@ -67,7 +71,7 @@ function AppShell() {
   const [dataset, setDataset] = useState<HubDataset>(() => loadInitialDataset());
   const [presentationStep,setPresentationStep] = useState<PresentationStep | null>('caderno');
   const [directoryOpen, setDirectoryOpen] = useState(false);
-  const [activeView, setActiveView] = useState<ActiveView>('dashboard');
+  const [activeView, setActiveView] = useState<ActiveView>(presentationMode?'dashboard':'home');
   const [activeRole, setActiveRole] = useState<StaffRole>('coordenacao');
   const [classFilter, setClassFilter] = useState<ClassCode | 'ALL'>('ALL');
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
@@ -108,10 +112,12 @@ function AppShell() {
   const viewDataset = React.useMemo(() => projectWorkspace(dataset, workspaceEntries, activeRole),
     [dataset, workspaceEntries, activeRole]);
 
+  const scopedDataset = React.useMemo(() => scopeDataset(viewDataset, classFilter), [viewDataset, classFilter]);
   const sidebarCounts = React.useMemo(() => {
-    const kpis = computeKpis(viewDataset, 'ALL', activeRole, getTodayIso());
-    const studentsWithSupport = new Set(viewDataset.supportPlans.filter(p=>p.status!=='concluido').map((p) => p.studentId));
-    const councilNoSupport = viewDataset.students.filter(
+    const countsDataset=activeView==='home'||activeView==='governance'?viewDataset:scopedDataset;
+    const kpis = computeKpis(countsDataset, 'ALL', activeRole, getTodayIso());
+    const studentsWithSupport = new Set(countsDataset.supportPlans.filter(p=>p.status!=='concluido').map((p) => p.studentId));
+    const councilNoSupport = countsDataset.students.filter(
       (s) => s.councilAlert && !studentsWithSupport.has(s.id)
     ).length;
     return {
@@ -119,7 +125,7 @@ function AppShell() {
       projectsAttention: kpis.projectsAtRiskOrUnthemed,
       radarPending: kpis.overdueFollowUps + councilNoSupport,
     };
-  }, [viewDataset, activeRole]);
+  }, [viewDataset, scopedDataset, activeRole, activeView]);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -165,8 +171,11 @@ function AppShell() {
   const handleChangeRole = (role: StaffRole) => {
     if (isPrivate || authUser || authLoading) return;
     setActiveRole(role);
+    setSelectedStudentId(null); setDrawerOpenNewRecord(false); setQuickModalOpen(false); setReportStudentId(null);
+    setClassFilter('ALL');
+    if (!presentationMode && role !== 'apoio_eventos') { setActiveView('home'); setDirectoryOpen(false); }
     if (presentationMode) setPresentationStep(null);
-    if (role !== 'coordenacao' && activeView === 'governance') setActiveView('dashboard');
+    if (presentationMode && role !== 'coordenacao' && activeView === 'governance') setActiveView('dashboard');
     if (role === 'apoio_eventos') {
       setSelectedStudentId(null);
       setDrawerOpenNewRecord(false);
@@ -181,7 +190,7 @@ function AppShell() {
   const resetInstitutional = useCallback(() => {
     setAuthUser(null);
     setDataset(generateSeedDataset2026());
-    setActiveRole('coordenacao'); setActiveView('dashboard'); setClassFilter('ALL');
+    setActiveRole('coordenacao'); setActiveView('home'); setClassFilter('ALL');
     setWorkspaceEntries([]); setSelectedStudentId(null); setReportStudentId(null); setQuickModalOpen(false);
   }, []);
   const handleSignIn = async () => {
@@ -192,7 +201,7 @@ function AppShell() {
       const {role} = await getStaffSession();
       const next = await fetchInstitutionalDataset();
       if (auth?.currentUser?.uid !== user.uid) throw new Error('Sessão mudou.');
-      setDataset(next); setAuthUser(user); setActiveRole(role); setActiveView('dashboard');
+      setDataset(next); setAuthUser(user); setActiveRole(role); setActiveView(role==='apoio_eventos'?'dashboard':'home');
       setClassFilter('ALL'); setSelectedStudentId(null); setReportStudentId(null); setQuickModalOpen(false);
       setWorkspaceEntries([]);setPendingFile(null);setVaultPassword('');setVaultConfirmation('');setVaultError('');
       showToast('Sessão institucional iniciada.');
@@ -223,7 +232,7 @@ function AppShell() {
     } catch {showToast('Gravação confirmada, mas o recarregamento falhou. Entre novamente para atualizar a tela.');}
   };
   const activatePrivate = (imported:HubDataset, entries:WorkspaceEntry[], password:string) => {
-    setDirectoryOpen(false); setDataset(imported); setActiveRole('coordenacao'); setActiveView('dashboard'); setClassFilter('ALL'); setSelectedStudentId(null); setQuickModalOpen(false); setReportStudentId(null); setWorkspaceEntries(entries);
+    setDirectoryOpen(false); setDataset(imported); setActiveRole('coordenacao'); setActiveView('home'); setClassFilter('ALL'); setSelectedStudentId(null); setQuickModalOpen(false); setReportStudentId(null); setWorkspaceEntries(entries);
     setSavedSnapshot({dataset:imported,entries}); setSessionPassword(password); setVaultPassword(''); setVaultConfirmation(''); setPendingFile(null); setVaultError('');
   };
   const handlePrivateImport = async () => {
@@ -252,7 +261,7 @@ function AppShell() {
   };
   const clearPrivateBase = () => {
     if (dirty && !window.confirm('Bloquear a base local? Alterações desde o último salvamento serão perdidas.')) return;
-    setSavedSnapshot(null); setDataset(generateSeedDataset2026()); setWorkspaceEntries([]); setSelectedStudentId(null); setQuickModalOpen(false); setReportStudentId(null); setActiveView('dashboard'); setClassFilter('ALL');setSessionPassword('');setVaultPassword('');setVaultConfirmation('');setVaultError('');
+    setSavedSnapshot(null); setDataset(generateSeedDataset2026()); setWorkspaceEntries([]); setSelectedStudentId(null); setQuickModalOpen(false); setReportStudentId(null); setActiveView('home'); setClassFilter('ALL');setSessionPassword('');setVaultPassword('');setVaultConfirmation('');setVaultError('');
   };
   const deletePrivate = async () => {
     if(!window.confirm('Remover a cópia local cifrada e todos os registros nela salvos? Mantenha seu arquivo original.'))return;
@@ -436,7 +445,7 @@ function AppShell() {
     : null;
 
   const goToPresentationStep = (step: PresentationStep) => {
-    setPresentationStep(step); setDirectoryOpen(false); setActiveRole('coordenacao');
+    setPresentationStep(step); setClassFilter('ALL'); setDirectoryOpen(false); setActiveRole('coordenacao');
     setSelectedStudentId(step==='ficha' ? 'demo-student-1' : null);
     setDrawerOpenNewRecord(false); setQuickModalOpen(false); setMobileMenuOpen(false);
     setReportStudentId(null);
@@ -454,7 +463,7 @@ function AppShell() {
     <div className={`mentoria-shell min-h-screen flex text-slate-900 ${authUser?'institutional-shell':''}`}>
       <Sidebar
         activeView={activeView}
-        onSelectView={(view)=>{setDirectoryOpen(false);setActiveView(view);if(presentationMode)setPresentationStep(null);}}
+        onSelectView={(view)=>{if(view==='home')setClassFilter('ALL');setDirectoryOpen(view==='dashboard'&&!presentationMode);setActiveView(view);setReportStudentId(null);if(presentationMode)setPresentationStep(null);}}
         activeRole={activeRole}
         onChangeRole={handleChangeRole}
         counts={sidebarCounts}
@@ -483,7 +492,7 @@ function AppShell() {
             </button>
             <div className="min-w-0">
               <p className="text-xs font-medium text-slate-500 truncate">
-                {VIEW_BREADCRUMBS[activeView]}
+                {VIEW_BREADCRUMBS[activeView]}{activeView==='dashboard'&&directoryOpen?' · Lista de estudantes':''}
               </p>
             </div>
           </div>
@@ -493,7 +502,7 @@ function AppShell() {
               {ROLE_LABELS[activeRole]}
             </span>
 
-            {canCreateRecords && (
+            {canCreateRecords && activeView!=='home' && (
               <button
                 type="button"
                 onClick={() => setQuickModalOpen(true)}
@@ -544,17 +553,31 @@ function AppShell() {
 
         {/* Main Workspace Canvas */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
+          {activeView==='home' && activeRole!=='apoio_eventos' && <ClassHome dataset={viewDataset}
+            onClass={code=>{setClassFilter(code);setDirectoryOpen(true);setActiveView('dashboard');}}
+            onStudent={student=>{setClassFilter(student.classCode);setDirectoryOpen(true);setActiveView('dashboard');setSelectedStudentId(student.id);setDrawerOpenNewRecord(false);}}
+            onNotebook={()=>{setClassFilter('ALL');setDirectoryOpen(false);setActiveView('dashboard');}}
+            onReports={()=>{setClassFilter('ALL');setReportStudentId(null);setActiveView('reports');}}/>}
+          {activeView!=='home'&&activeView!=='governance'&&activeRole!=='apoio_eventos'&&!presentationMode&&<div className="class-context no-print">
+            <button type="button" onClick={()=>{setClassFilter('ALL');setActiveView('home');}}><Home size={16}/> Início</button>
+            <label>Turma <select value={classFilter} onChange={e=>{setClassFilter(e.target.value as ClassCode|'ALL');setReportStudentId(null);setSelectedStudentId(null);}}>
+              <option value="ALL">Todas as turmas</option>
+              {viewDataset.classes.map(c=><option key={c.code} value={c.code}>{c.code==='SEM_TURMA'?'Sem turma':c.code}</option>)}
+            </select></label>
+            {activeView==='dashboard'&&<div className="class-context-tabs"><button type="button" aria-pressed={directoryOpen} onClick={()=>setDirectoryOpen(true)}>Estudantes</button><button type="button" aria-pressed={!directoryOpen} onClick={()=>setDirectoryOpen(false)}>Caderno de orientação</button></div>}
+          </div>}
           {activeView === 'dashboard' && authUser && activeRole==='apoio_eventos' && <InstitutionalExport role={activeRole} students={dataset.students} />}
           {activeView === 'dashboard' && activeRole !== 'apoio_eventos' && !directoryOpen && (
-            <OrientationNotebook key={activeRole+'-'+(authUser?.uid??(isPrivate?'local':'demo'))}
-              dataset={viewDataset} role={activeRole} mode={authUser?'institutional':isPrivate?'local':'demo'}
-              onDirectory={()=>setDirectoryOpen(true)}
+            <OrientationNotebook key={activeRole+'-'+classFilter+'-'+(authUser?.uid??(isPrivate?'local':'demo'))}
+              dataset={scopedDataset} role={activeRole} mode={authUser?'institutional':isPrivate?'local':'demo'}
+              onDirectory={()=>{setClassFilter('ALL');setDirectoryOpen(true);}}
               onOpenStudent={(student,newRecord)=>{setDrawerOpenNewRecord(Boolean(newRecord));setSelectedStudentId(student.id);}} />
           )}
           {activeView === 'dashboard' && !(authUser && activeRole==='apoio_eventos') && (activeRole==='apoio_eventos' || directoryOpen) && (
             <>
-            {activeRole!=='apoio_eventos' && <button type="button" className="notebook-secondary mb-5" onClick={()=>setDirectoryOpen(false)}>← Voltar ao caderno</button>}
+            {presentationMode&&activeRole!=='apoio_eventos' && <button type="button" className="notebook-secondary mb-5" onClick={()=>setDirectoryOpen(false)}>← Voltar ao caderno</button>}
             <DashboardView
+              compact={!presentationMode&&activeRole!=='apoio_eventos'}
               dataset={viewDataset}
               activeRole={activeRole}
               classFilter={classFilter}
@@ -576,6 +599,8 @@ function AppShell() {
           {activeView === 'kanban' && activeRole !== 'apoio_eventos' && (
             <KanbanView
               dataset={viewDataset}
+              selectedClass={classFilter}
+              onClassChange={setClassFilter}
               activeRole={activeRole}
               onUpdateMilestoneStatus={handleUpdateMilestoneStatus}
               onSelectStudent={(student) => {
@@ -585,10 +610,13 @@ function AppShell() {
             />
           )}
 
-          {activeView === 'radar' && activeRole !== 'apoio_eventos' && (
+          {(activeView === 'radar'||activeView==='reports') && activeRole !== 'apoio_eventos' && (
             <RadarReportsView
-              key={presentationMode && presentationStep==='conselho' ? 'guided-council' : 'radar'}
+              key={activeRole+'-'+classFilter+'-'+activeView+'-'+(presentationStep??'')}
               dataset={viewDataset}
+              scope={classFilter}
+              section={presentationMode?'both':activeView==='reports'?'reports':'radar'}
+              onOpenReports={()=>{setReportStudentId(null);setActiveView('reports');}}
               activeRole={activeRole}
               currentUserUid={currentUserUid}
               initialReportStudentId={reportStudentId}
@@ -608,7 +636,7 @@ function AppShell() {
           )}
 
           {activeView === 'workspace' && !authUser && activeRole !== 'apoio_eventos' && (
-            <WorkspaceV2 privateMode={isPrivate} students={viewDataset.students} role={activeRole} entries={workspaceEntries} onChange={setWorkspaceEntries} />
+            <WorkspaceV2 key={classFilter+'-'+activeRole} privateMode={isPrivate} students={scopedDataset.students} role={activeRole} entries={workspaceEntries} onChange={setWorkspaceEntries} />
           )}
           {activeView === 'governance' && activeRole === 'coordenacao' && (
             <GovernanceEtlView
@@ -650,14 +678,15 @@ function AppShell() {
           setReportStudentId(studentId);
           setSelectedStudentId(null);
           setDrawerOpenNewRecord(false);
-          setActiveView('radar');
+          setClassFilter(viewDataset.students.find(s=>s.id===studentId)?.classCode??'ALL');
+          setActiveView('reports');
         }}
       />
 
       {/* Global Quick Timeline Entry Modal */}
       <QuickRecordModal
         open={quickModalOpen}
-        students={viewDataset.students}
+        students={scopedDataset.students}
         activeRole={activeRole}
         currentUserName={currentUserName}
         currentUserUid={currentUserUid}

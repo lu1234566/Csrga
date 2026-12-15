@@ -43,7 +43,7 @@ test('coordenação navega, edita e filtra registros; bloqueia matrícula duplic
 test('mentor abre apoio sem sessões e acessa os painéis sem governança', async ({page}) => {
   await page.goto('/');
   await page.locator('#role-switcher').selectOption('mentor');
-  await expect(mainNav(page,'Governança')).toBeDisabled();
+  await expect(mainNav(page,'Governança')).toHaveCount(0);
   await mainNav(page,'Central de Projetos').click();
   await expect(mainNav(page,'Central de Projetos')).toHaveAttribute('aria-current','page');
   await mainNav(page,'Radar').click();
@@ -64,13 +64,13 @@ test('mentor abre apoio sem sessões e acessa os painéis sem governança', asyn
 test('professor não ganha PEI por troca de papel; eventos tem somente a listagem restrita', async({page})=>{
   await page.goto('/');
   await page.locator('#role-switcher').selectOption('professor');
-  await expect(mainNav(page,'Governança')).toBeDisabled();
+  await expect(mainNav(page,'Governança')).toHaveCount(0);
   await mainNav(page,'Gestão V2').click();
   await expect(moduleNav(page,'Planos individualizados (restrito)')).toHaveCount(0);
   await expect(moduleNav(page,'Conselho de Classe')).toBeVisible();
   await page.locator('#role-switcher').selectOption('apoio_eventos');
-  await expect(mainNav(page,'Gestão V2')).toBeDisabled();
-  await expect(mainNav(page,'Central de Projetos')).toBeDisabled();
-  await expect(mainNav(page,'Painel')).toHaveAttribute('aria-current','page');
+  await expect(mainNav(page,'Gestão V2')).toHaveCount(0);
+  await expect(mainNav(page,'Central de Projetos')).toHaveCount(0);
+  await expect(mainNav(page,'Estudantes')).toHaveAttribute('aria-current','page');
   await expect(page.getByRole('heading',{name:/restrições alimentares/i})).toBeVisible();
 });

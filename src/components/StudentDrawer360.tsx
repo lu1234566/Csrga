@@ -261,8 +261,8 @@ export const StudentDrawer360: React.FC<StudentDrawer360Props> = ({
 
       <div className="relative z-10 w-full max-w-3xl bg-white h-full flex flex-col border-l border-slate-200 shadow-2xl">
         {/* Fixed Student Header */}
-        <header className="px-6 pt-5 pb-4 border-b border-slate-200 bg-white shrink-0">
-          <div className="flex items-start justify-between gap-4">
+        <header className="px-4 sm:px-6 pt-5 pb-4 border-b border-slate-200 bg-white shrink-0">
+          <div className="flex flex-wrap items-start justify-between gap-3" >
             <div className="flex items-center gap-3.5 min-w-0">
               <div
                 aria-hidden="true"
@@ -271,14 +271,14 @@ export const StudentDrawer360: React.FC<StudentDrawer360Props> = ({
                 {getInitials(student.fullName)}
               </div>
               <div className="min-w-0">
-                <div className="flex items-center gap-2 text-xs font-mono text-slate-500 tabular-nums">
+                <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-slate-500 tabular-nums">
                   <span>{student.raCode}</span>
                   <span aria-hidden="true">·</span>
                   <span>{student.classCode}</span>
                   <span aria-hidden="true">·</span>
                   <span>Programa {student.programStage}</span>
                 </div>
-                <h2 className="mt-0.5 text-xl font-semibold text-slate-900 truncate">
+                <h2 className="mt-0.5 text-xl font-semibold text-slate-900 break-words">
                   {student.fullName}
                 </h2>
               </div>
@@ -321,7 +321,7 @@ export const StudentDrawer360: React.FC<StudentDrawer360Props> = ({
               type="button"
               onClick={handleCopyEmail}
               aria-label={`Copiar e-mail de ${student.fullName}`}
-              className="inline-flex items-center gap-1.5 font-mono text-slate-700 hover:text-blue-700 transition-colors"
+              className="inline-flex items-center gap-1.5 font-mono text-slate-700 hover:text-blue-700 transition-colors max-w-full break-all"
             >
               <span>{student.institutionalEmail}</span>
               {copiedEmail ? (
@@ -398,9 +398,9 @@ export const StudentDrawer360: React.FC<StudentDrawer360Props> = ({
             {(
               [
                 { id: 'timeline', label: `Linha do Tempo (${visibleTimeline.length})` },
-                { id: 'academic', label: `Jornada Acadêmica (${student.programStage})` },
+                { id: 'academic', label: `Acadêmico (${student.programStage})` },
                 { id: 'supports', label: `Apoios & Atividades (${studentSupports.length})` },
-                { id: 'legacy', label: `Docs Legados (${studentLegacyLinks.length})` },
+                { id: 'legacy', label: `Documentos (${studentLegacyLinks.length})` },
                 ...(dataset.sourceMode === 'local' ? [{ id: 'source' as const, label: 'Origem (planilha)' }] : []),
               ] as const
             ).map((tab) => (
