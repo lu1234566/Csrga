@@ -33,6 +33,23 @@ export function validatePrivateDataset(input:unknown):HubDataset{
     const u=new URL(l.googleDocUrl);
     if(u.protocol!=='https:'||u.hostname!=='docs.google.com'||u.username||u.password||u.port||!/^\/document\/(?:u\/\d+\/)?d\/[A-Za-z0-9_-]+(?:\/|$)/.test(u.pathname))throw new Error('Link de documento inválido.');
   }
+  if(d.documentSnapshots!==undefined){
+    if(!Array.isArray(d.documentSnapshots)) throw new Error('Conteúdo documental inválido.');
+    const links=new Map(d.legacyLinks.map(l=>[l.id,l]));
+    const seen=new Set<string>();
+    for(const s of d.documentSnapshots){
+      const link=links.get(s?.linkId);
+      const docId=link && new URL(link.googleDocUrl).pathname.match(/^\/document\/(?:u\/\d+\/)?d\/([A-Za-z0-9_-]+)/)?.[1];
+      if(!s||!link||seen.has(s.linkId)||s.studentId!==link.studentId||s.documentId!==docId
+        || !['read','held','denied','error','unverified'].includes(s.status)
+        || !['title_match','row_only','title_conflict','not_checked'].includes(s.identity)
+        || typeof s.checkedAt!=='string'||typeof s.title!=='string'||typeof s.text!=='string'||typeof s.hasContent!=='boolean'
+        || !Array.isArray(s.dateMentions)||s.dateMentions.some(x=>typeof x!=='string')
+        || (s.status!=='read' && (s.text||s.title||s.dateMentions.length||s.hasContent))
+        || (s.status==='read'&&!['title_match','row_only'].includes(s.identity)))throw new Error('Conteúdo documental inválido ou sem vínculo.');
+      seen.add(s.linkId);
+    }
+  }
   if(d.sourceInfo.namedRows!==d.students.length)throw new Error('Contagem de estudantes divergente.');
   return d;
 }

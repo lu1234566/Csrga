@@ -2,6 +2,7 @@ import {
   canViewTimelineRecord, TIMELINE_CATEGORY_LABELS, MILESTONE_TYPE_LABELS,
   MILESTONE_STATUS_LABELS, SUPPORT_STATUS_LABELS,
 } from './pedagogicalLogic';
+import { documentSnapshot, snapshotStatus } from './documentSnapshots';
 import { formatSchoolDate, getTodayIso } from './schoolDate';
 import type { HubDataset, StaffRole, Student, TimelineRecord } from '../types/pedagogical';
 
@@ -110,9 +111,23 @@ export function buildMeetingReport({dataset,student,role,audience,period,approve
 
   if(staff && dataset.sourceMode==='local'){
     const references=dataset.legacyLinks.filter(link=>link.studentId===student.id);
-    if(references.length)sections.splice(sections.length-1,0,{title:'Documentos vinculados (conteúdo não verificado)',rows:references.map(link=>({
-      label:link.category,detail:'Referência registrada na ficha. Data e conteúdo do relato precisam ser conferidos no documento original.',
-    }))});
+    if(references.length)sections.splice(sections.length-1,0,{title:'Documentos vinculados · conferência',rows:references.map(link=>{
+      const snapshot=documentSnapshot(dataset,link);
+      return {label:link.category,detail:snapshotStatus(snapshot)+(snapshot?.checkedAt?' · Consulta: '+date(snapshot.checkedAt):'')};
+    })});
+    if(source){
+      const readable=references.flatMap(link=>{
+        const snapshot=documentSnapshot(dataset,link);
+        if(snapshot?.status!=='read')return [];
+        return [{label:link.category+' · '+snapshot.title,detail:[
+          snapshot.identity==='row_only'?'Associação pela linha da planilha; conferir identidade.':'Nome localizado no título; conferir conteúdo.',
+          'Datas citadas no documento: '+(snapshot.dateMentions.join(' · ')||'Não identificadas'),
+          'As datas citadas não equivalem necessariamente à data de um relato.',
+          snapshot.hasContent?snapshot.text:'Modelo sem relato identificado.\n'+snapshot.text,
+        ].join('\n')}];
+      });
+      if(readable.length)sections.splice(sections.length-1,0,{title:'Transcrições integrais dos documentos · não revisadas',rows:readable});
+    }
   }
   if(source){
     const rows=(dataset.sourceRows??[]).filter(row=>row.studentId===student.id);
@@ -120,7 +135,7 @@ export function buildMeetingReport({dataset,student,role,audience,period,approve
       title:'Origem integral · campos vinculados',
       empty:'Nenhum campo de planilha vinculado a este estudante.',
       rows:[
-        {label:'Como ler este anexo',detail:'Os valores são transcritos da origem. Vínculos mostram referências, não conteúdo dos documentos nem autorização de acesso. Datas ausentes nos campos da planilha não foram inferidas. Campos não atribuídos ou em revisão ficam separados deste relatório.'},
+        {label:'Como ler este anexo',detail:'Os valores são transcritos da origem. Os vínculos são referências da planilha. As transcrições disponíveis são exibidas separadamente; a leitura não comprova titularidade nem acesso futuro. Datas ausentes nos campos da planilha não foram inferidas. Campos não atribuídos ou em revisão ficam separados deste relatório.'},
         ...rows.flatMap(row=>row.fields.map(field=>({label:`${field.label} · ${row.sheet} · ${field.cell}`,
           detail:[field.value||'Sem valor textual',sourceLink(field.link)&&'Vínculo: '+sourceLink(field.link),
             field.comment?.text&&'Comentário de origem: '+field.comment.text,

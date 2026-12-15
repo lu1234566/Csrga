@@ -17,12 +17,12 @@ def normalize(value):
     return " ".join(re.findall(r"[a-z0-9]+", decomposed.encode("ascii", "ignore").decode()))
 
 TAXONOMY = {
-    "mentor chat": "Conversa com Mentor", "conversa com mentor": "Conversa com Mentor",
-    "family meeting": "Reunião com Família", "reuniao com familia": "Reunião com Família",
+    "conversas com mentor": "Conversa com Mentor", "mentor chat": "Conversa com Mentor", "conversa com mentor": "Conversa com Mentor",
+    "reunioes familias": "Reunião com Família", "family meeting": "Reunião com Família", "reuniao com familia": "Reunião com Família",
     "college meeting": "College Meeting", "college meetings": "College Meeting",
     "cas": "CAS", "incidente": "Ocorrência", "occurrence": "Ocorrência",
-    "ocorrencia": "Ocorrência", "pei": "PEI", "observation": "Observação",
-    "observacao": "Observação", "coordination meeting": "Reunião com coordenação",
+    "ocorrencias": "Ocorrência", "ocorrencia": "Ocorrência", "pei": "PEI", "observation": "Observação",
+    "observacoes": "Observação", "observacao": "Observação", "coordination meeting": "Reunião com coordenação",
     "reuniao com coordenacao": "Reunião com coordenação",
 }
 

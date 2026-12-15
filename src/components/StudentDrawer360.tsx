@@ -1,3 +1,4 @@
+import { canReadSnapshot, documentSnapshot, snapshotStatus } from '../lib/documentSnapshots';
 import { getTodayIso, schoolDateOffset } from '../lib/schoolDate';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
@@ -922,23 +923,26 @@ export const StudentDrawer360: React.FC<StudentDrawer360Props> = ({
                   Histórico Legado (Google Docs migrados de 2025/2026)
                 </h3>
                 <p className="mt-1 text-xs text-slate-500">
-                  {dataset.sourceMode === 'local' ? 'Links reais encontrados nas planilhas; titularidade e permissões do Drive ainda precisam de validação. Links divergentes ou órfãos estão retidos.' : 'Atalhos fictícios que simulam os documentos legados.'}
+                  {dataset.sourceMode === 'local' ? 'Documentos da planilha e situação da leitura na conta autorizada. Texto integral não revisado disponível somente no cofre local da coordenação. Divergências ficam retidas.' : 'Atalhos fictícios que simulam os documentos legados.'}
                 </p>
               </div>
 
               <div className="divide-y divide-slate-100">
-                {studentLegacyLinks.map((link) => (
+                {studentLegacyLinks.map((link) => {
+                  const snapshot=documentSnapshot(dataset,link);
+                  const canRead=canReadSnapshot(activeRole,dataset,window.location.hostname);
+                  return (
                   <div
                     key={link.id}
-                    className="py-3 flex items-center justify-between gap-3 text-xs"
+                    className="py-3 space-y-2 text-xs"
                   >
-                    <div className="min-w-0">
-                      <p className="font-medium text-slate-900 truncate">{link.title}</p>
+                    <div className="flex items-start justify-between gap-3"><div className="min-w-0">
+                      <p className="font-medium text-slate-900 break-words">{link.title}</p>
                       <p className="text-slate-500 font-mono tabular-nums mt-0.5">
-                        {link.category} · {dataset.sourceMode === 'local' ? 'Vínculo preliminar' : `Migrado em ${link.migratedAt}`}
+                        {link.category} · {dataset.sourceMode === 'local' ? snapshotStatus(snapshot) : `Migrado em ${link.migratedAt}`}
                       </p>
                     </div>
-                    <a
+                    {snapshot?.status!=='held'&&<a
                       href={link.googleDocUrl}
                       target="_blank"
                       rel="noopener noreferrer"
@@ -946,9 +950,16 @@ export const StudentDrawer360: React.FC<StudentDrawer360Props> = ({
                     >
                       Abrir Doc
                       <ExternalLink className="w-3.5 h-3.5" />
-                    </a>
+                    </a>}</div>
+                    {canRead&&snapshot?.status==='read'&&<details className="rounded-lg border bg-slate-50 p-3">
+                      <summary className="cursor-pointer font-semibold">Ler documento — {snapshot.hasContent?'texto de origem':'modelo'}</summary>
+                      <p className="mt-2 font-semibold break-words">{snapshot.title}</p>
+                      <p className="mt-1 text-slate-600">{snapshot.identity==='row_only'?'Identidade precisa de conferência. ':'Nome localizado no título. '}Datas citadas: {snapshot.dateMentions.join(' · ')||'Não identificadas'}.</p>
+                      <p className="text-slate-600">Transcrição não revisada; datas citadas não necessariamente indicam a data do relato.</p>
+                      <div className="mt-3 whitespace-pre-wrap break-words text-sm">{snapshot.text||'Sem texto.'}</div>
+                    </details>}
                   </div>
-                ))}
+                );})}
               </div>
             </div>
           )}

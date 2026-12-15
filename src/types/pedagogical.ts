@@ -164,7 +164,15 @@ export interface EtlAnomaly {
 export interface SourceField { cell:string; label:string; value:string; link:string; comment?:{text:string;author:string}; }
 export interface SourceRow { studentId?:string|null; sheet:string; row:number; fields:SourceField[]; }
 export interface SourceInfo { namedRows:number; emailLinks:number; documentLinks:number; distinctDocumentIds:number; unassignedRows:number; files:number; originalDocumentLinks?:number; sourcePolicy?:'separated-v1'; }
+// Read-only private copies; raw unreviewed text is never a family timeline record.
+export interface DocumentSnapshot {
+  linkId:string; studentId:string; documentId:string; checkedAt:string;
+  status:'read'|'held'|'denied'|'error'|'unverified';
+  identity:'title_match'|'row_only'|'title_conflict'|'not_checked';
+  title:string; text:string; dateMentions:string[]; hasContent:boolean;
+}
 export interface HubDataset {
+  documentSnapshots?: DocumentSnapshot[];
   sourceMode?: 'local';
   sourceRows?: SourceRow[];
   sourceResources?: SourceRow[];

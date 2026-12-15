@@ -15,6 +15,7 @@ export function scopeDataset(dataset: HubDataset, code: ClassScope): HubDataset 
     timelineRecords: related(dataset.timelineRecords),
     alerts: related(dataset.alerts),
     legacyLinks: related(dataset.legacyLinks),
+    documentSnapshots: dataset.documentSnapshots ? related(dataset.documentSnapshots) : undefined,
     peiRecords: Object.fromEntries(Object.entries(dataset.peiRecords).filter(([id])=>ids.has(id))),
     sourceRows: dataset.sourceRows?.filter(row=>row.studentId && ids.has(row.studentId)),
     sourceResources: undefined,
