@@ -50,6 +50,7 @@ export function validatePrivateDataset(input:unknown):HubDataset{
       seen.add(s.linkId);
     }
   }
-  if(d.sourceInfo.namedRows!==d.students.length)throw new Error('Contagem de estudantes divergente.');
+  if(d.students.some(s=>s.registrationSource!==undefined&&!["manual","batch"].includes(s.registrationSource)))throw new Error("Origem de cadastro inválida.");
+  if(d.sourceInfo.namedRows!==d.students.filter(s=>!s.registrationSource).length)throw new Error('Contagem de estudantes divergente.');
   return d;
 }

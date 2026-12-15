@@ -30,3 +30,6 @@ test-results/
 # Convites privados: nunca versionar a chave nem a carga cifrada.
 *.cipher
 *.invite-key
+
+# Modelo vazio, sem dados pessoais, distribuído com o aplicativo.
+!public/templates/Mentoria360_Modelo_Importacao_Alunos.xlsx

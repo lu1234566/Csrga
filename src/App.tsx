@@ -1,3 +1,5 @@
+import { StudentRegistration } from './components/StudentRegistration';
+import { addStudentRows, type StudentRow } from './lib/studentRegistration';
 import { privateLinkMode } from './lib/privateLink';
 import { PrivateLinkGate } from './components/PrivateLinkGate';
 import { DOC_CHECK_MODULE, makeDocCheck, type DocCheckInput } from './lib/reconciliation';
@@ -271,6 +273,17 @@ function AppShell({initialPrivateDataset,onCloseLink}:{initialPrivateDataset?:Hu
     catch(e){setVaultError('Não foi possível remover o cofre local.');}
   };
   const handleSignOut = () => { resetInstitutional(); void signOutStaff().catch(()=>showToast('Dados ocultados, mas não foi possível confirmar a saída do Google.')); };
+
+  const handleStudentRegistration = (rows:StudentRow[],source:'manual'|'batch'):string|null => {
+    if(authUser||authLoading||activeRole!=='coordenacao')return 'Cadastro indisponível neste perfil.';
+    try {
+      const next=addStudentRows(dataset,rows,source,activeRole);
+      setDataset(next);
+      appendAudit('CADASTRO_ESTUDANTES','student','registration',rows.length+' cadastro(s) por '+source);
+      setClassFilter('ALL');setSelectedStudentId(null);
+      return null;
+    } catch(err){return err instanceof Error?err.message:'Não foi possível cadastrar.';}
+  };
 
   const handleCreateTimelineRecord = (input: Omit<TimelineRecord, 'id'>) => {
     const newId = `tl_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -582,6 +595,7 @@ function AppShell({initialPrivateDataset,onCloseLink}:{initialPrivateDataset?:Hu
           {activeView === 'dashboard' && !(authUser && activeRole==='apoio_eventos') && (activeRole==='apoio_eventos' || directoryOpen) && (
             <>
             {presentationMode&&activeRole!=='apoio_eventos' && <button type="button" className="notebook-secondary mb-5" onClick={()=>setDirectoryOpen(false)}>← Voltar ao caderno</button>}
+            {activeRole==='coordenacao'&&!authUser&&!authLoading&&<StudentRegistration students={dataset.students} classFilter={classFilter} mode={privateLinkMode?'invite':isPrivate?'vault':'demo'} onRegister={handleStudentRegistration}/>}
             <DashboardView
               compact={!presentationMode&&activeRole!=='apoio_eventos'}
               dataset={viewDataset}

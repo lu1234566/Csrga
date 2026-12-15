@@ -61,6 +61,7 @@ export interface Student {
   councilAlert: boolean;
   councilSummary: string;
   hasMailtoInSource: boolean;
+  registrationSource?: 'manual' | 'batch';
 }
 
 export interface AcademicMilestone {
