@@ -26,3 +26,7 @@ test-results/
 **/service-account*.json
 **/*inventario*privad*.json
 **/*resolu*privad*.json
+
+# Convites privados: nunca versionar a chave nem a carga cifrada.
+*.cipher
+*.invite-key

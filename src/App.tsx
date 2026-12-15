@@ -1,3 +1,5 @@
+import { privateLinkMode } from './lib/privateLink';
+import { PrivateLinkGate } from './components/PrivateLinkGate';
 import { DOC_CHECK_MODULE, makeDocCheck, type DocCheckInput } from './lib/reconciliation';
 import { makeCouncilEntry, type CouncilDecisionDraft } from './lib/councilDecision';
 import { InstitutionalExport } from './components/InstitutionalExport';
@@ -67,8 +69,8 @@ function nowFormatted(): string {
 
 function loadInitialDataset(): HubDataset { return presentationMode ? createPresentationDataset() : generateSeedDataset2026(); }
 
-function AppShell() {
-  const [dataset, setDataset] = useState<HubDataset>(() => loadInitialDataset());
+function AppShell({initialPrivateDataset,onCloseLink}:{initialPrivateDataset?:HubDataset;onCloseLink?:()=>void}={}) {
+  const [dataset, setDataset] = useState<HubDataset>(() => initialPrivateDataset??loadInitialDataset());
   const [presentationStep,setPresentationStep] = useState<PresentationStep | null>('caderno');
   const [directoryOpen, setDirectoryOpen] = useState(false);
   const [activeView, setActiveView] = useState<ActiveView>(presentationMode?'dashboard':'home');
@@ -94,9 +96,9 @@ function AppShell() {
   const [sessionPassword,setSessionPassword] = useState('');
 
   const [savedSnapshot, setSavedSnapshot] = useState<{dataset:HubDataset;entries:WorkspaceEntry[]} | null>(null);
-  const dirty = isPrivate && (dataset !== savedSnapshot?.dataset || workspaceEntries !== savedSnapshot?.entries);
+  const dirty = !privateLinkMode && isPrivate && (dataset !== savedSnapshot?.dataset || workspaceEntries !== savedSnapshot?.entries);
   useEffect(() => {
-    if (presentationMode) return;
+    if (presentationMode || privateLinkMode) return;
     let mounted = true;
     void Promise.resolve().then(() => hasPrivateVault()).then(exists => {
       if (mounted) setVaultExists(exists);
@@ -135,7 +137,7 @@ function AppShell() {
   }, []);
 
   // Private base is encrypted at rest locally and decrypted only for the active session. Never send student data to the cloud or a role simulator.
-  const currentUserName = authUser ? authUser.displayName || 'Equipe escolar' : isPrivate ? 'Sessão local (sem autenticação)' :
+  const currentUserName = privateLinkMode ? 'Sessão de apresentação da coordenação' : authUser ? authUser.displayName || 'Equipe escolar' : isPrivate ? 'Sessão local (sem autenticação)' :
     (activeRole === 'coordenacao'
       ? 'Coord. Patrícia Duarte'
       : activeRole === 'mentor'
@@ -516,7 +518,11 @@ function AppShell() {
         </header>
 
         {presentationMode && <PresentationGuide step={presentationStep} onStep={goToPresentationStep} onReset={restartPresentation}/>}
-        {!presentationMode && !authUser && <section className="vault-shelf no-print px-4 sm:px-6 py-2 text-xs space-y-3">
+        {privateLinkMode && <section className="vault-shelf no-print px-4 sm:px-6 py-2 text-xs flex flex-wrap items-center gap-3">
+          <span className="flex-1 font-medium">Base real • convite restrito • alterações apenas nesta sessão, sem sincronização nem salvamento.</span>
+          <button className="rounded border border-amber-500 px-3 py-2" type="button" onClick={onCloseLink}>Encerrar sessão privada</button>
+        </section>}
+        {!privateLinkMode && !presentationMode && !authUser && <section className="vault-shelf no-print px-4 sm:px-6 py-2 text-xs space-y-3">
           <div className="flex flex-wrap items-center gap-3"><span className="flex-1">{isPrivate?'Base real desbloqueada • Cofre local neste navegador. Salve as alterações antes de fechar. Sem sincronização ou autenticação institucional.':vaultExists?'Base real salva neste navegador. Digite a senha para abrir os dados.':'Demonstração · somente dados fictícios'}</span>
           {isPrivate&&<><button type="button" disabled={vaultBusy||!dirty} className="rounded bg-blue-700 text-white px-3 py-2" onClick={()=>void savePrivate()}>Salvar alterações</button><button type="button" disabled={vaultBusy} className="rounded border border-amber-500 px-3 py-2" onClick={clearPrivateBase}>Bloquear base</button></>}
           </div>
@@ -700,7 +706,7 @@ function AppShell() {
 export default function App() {
   return (
     <ErrorBoundary>
-      <AppShell />
+      {privateLinkMode?<PrivateLinkGate>{(dataset,close)=><AppShell initialPrivateDataset={dataset} onCloseLink={close}/>}</PrivateLinkGate>:<AppShell />}
     </ErrorBoundary>
   );
 }

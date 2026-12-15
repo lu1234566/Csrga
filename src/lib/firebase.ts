@@ -1,3 +1,4 @@
+import { privateLinkMode } from './privateLink';
 import { initializeApp } from 'firebase/app';
 import { initializeAuth, inMemoryPersistence, browserPopupRedirectResolver, GoogleAuthProvider, signInWithPopup, signOut, type User } from 'firebase/auth';
 import { doc, getFirestore, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
@@ -13,7 +14,7 @@ const config = {
   projectId: env.VITE_FIREBASE_PROJECT_ID,
   appId: env.VITE_FIREBASE_APP_ID,
 };
-export const firebaseEnabled = !presentationMode && env.VITE_ENABLE_INSTITUTIONAL_MODE === 'true'
+export const firebaseEnabled = !privateLinkMode && !presentationMode && env.VITE_ENABLE_INSTITUTIONAL_MODE === 'true'
   && Object.values(config).every(value => typeof value === 'string' && value.trim() !== '');
 const app = firebaseEnabled ? initializeApp(config) : null;
 export const auth = app ? initializeAuth(app, { persistence: inMemoryPersistence, popupRedirectResolver: browserPopupRedirectResolver }) : null;
