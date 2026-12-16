@@ -12,6 +12,24 @@ async function main() {
   process.env.FIRESTORE_DATABASE_ID='(default)';
   const {readInstitutional,registerInstitutionalStudents}=require('./index.cjs');
   const app=express();
+  if(process.env.MENTORIA_TEST_TRANSPORT==='vercel'){
+    const {institutionalHttp}=await import('../server/institutional-http.mjs');
+    const {getAuth}=require('firebase-admin/auth');
+    const {getFirestore,FieldValue}=require('firebase-admin/firestore');
+    const handler=institutionalHttp({
+      db:getFirestore(),origin:'http://127.0.0.1:4174',
+      verify:token=>getAuth().verifyIdToken(token),timestamp:()=>FieldValue.serverTimestamp(),
+    });
+    app.all('/api/institutional',async(req,res)=>{
+      const headers=new Headers(req.headers);
+      const request=new Request('http://127.0.0.1:4174/api/institutional',{
+        method:req.method,headers,...(req.method==='POST'?{body:req,duplex:'half'}:{}),
+      });
+      const response=await handler(request);
+      res.status(response.status).set(Object.fromEntries(response.headers))
+        .send(Buffer.from(await response.arrayBuffer()));
+    });
+  }
   app.use(express.json());
   const origin='/demo-mentoria360/us-central1/';
   app.all(origin+'readInstitutional',readInstitutional);

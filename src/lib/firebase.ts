@@ -33,12 +33,30 @@ if (import.meta.env.DEV && env.VITE_FIREBASE_LOCAL_TEST === 'true') {
 }
 
 
-async function ask<T>(action: string, studentId?: string): Promise<T> {
-  if (!functions || !auth?.currentUser) throw new Error('Sessão institucional indisponível.');
-  return (await httpsCallable<{ action: string; studentId?: string }, T>(functions, 'readInstitutional')(
-    { action, ...(studentId ? { studentId } : {}) },
-  )).data;
+async function institutionRequest<T>(action:string, payload:Record<string,unknown>={}) {
+  const user=auth?.currentUser;
+  if(!user)throw new Error('Sessão institucional indisponível.');
+  if(env.VITE_FIREBASE_TRANSPORT==='vercel'){
+    const token=await user.getIdToken();
+    const response=await fetch('/api/institutional',{
+      method:'POST',cache:'no-store',credentials:'omit',redirect:'error',
+      headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},
+      body:JSON.stringify({...payload,action}),
+    });
+    const answer=await response.json();
+    if(!response.ok||!Object.hasOwn(answer,'result')){
+      throw Object.assign(new Error('O servidor institucional não confirmou a operação.'),{
+        code:'functions/'+(typeof answer?.error?.code==='string'?answer.error.code:'unavailable'),
+      });
+    }
+    return answer.result as T;
+  }
+  if (!functions) throw new Error('Sessão institucional indisponível.');
+  return (await httpsCallable<Record<string,unknown>, T>(functions,
+    action==='register-students'?'registerInstitutionalStudents':'readInstitutional',
+  )({...payload,action})).data;
 }
+const ask=<T>(action:string,studentId?:string)=>institutionRequest<T>(action,studentId?{studentId}:{});
 
 export function getStaffSession() { return ask<{ role: StaffRole }>('session'); }
 export function fetchInstitutionalDataset() { return ask<HubDataset>('dataset'); }
@@ -103,9 +121,6 @@ export async function persistSupportUpdate(student: Student, plan: SupportPlan, 
   else await updateDoc(ref, payload);
 }
 
-export async function registerInstitutionalStudents(rows:StudentRow[],source:'manual'|'batch',requestId:string) {
-  if (!functions || !auth?.currentUser) throw new Error('Sessão institucional indisponível.');
-  return (await httpsCallable<{ rows:StudentRow[]; source:'manual'|'batch'; requestId:string },{count:number}>(
-    functions, 'registerInstitutionalStudents',
-  )({rows,source,requestId})).data;
+export function registerInstitutionalStudents(rows:StudentRow[],source:'manual'|'batch',requestId:string) {
+  return institutionRequest<{count:number}>('register-students',{rows,source,requestId});
 }

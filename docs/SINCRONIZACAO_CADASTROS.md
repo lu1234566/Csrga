@@ -55,3 +55,49 @@ O modo de demonstração, o cofre local e o convite cifrado **não** gravam ness
   qualquer importação oficial.
 - Cloud Functions para Firebase em produção exige o [plano Blaze](https://firebase.google.com/docs/functions/get-started#deploy-functions-to-a-production-environment).
   Não habilite faturamento sem autorização institucional. O emulador não exige plano pago.
+
+## Alternativa Spark: executar as operações institucionais no Vercel
+Este caminho mantém Firebase Authentication e Firestore, mas troca as Cloud Functions pelo
+endpoint POST `/api/institutional`. O servidor reutiliza as mesmas regras de perfil, validação,
+transações e auditoria. Não transforma o convite em login, nem abre as regras do Firestore.
+A API fica desativada por padrão e em qualquer Preview.
+
+### Antes de configurar a nuvem
+- Usar um projeto Vercel separado, em uma conta cujo plano permita uso institucional.
+  Não ativar o endpoint com dados reais em prévias ou em projeto do convite antigo.
+- Confirmar domínio de login e equipe nominal. Configurar contas aprovadas em
+  `institution/policy` e `staff_profiles/{uid}`, via administrador do projeto.
+- Criar uma conta de serviço dedicada apenas nesse projeto Firebase, sem chave JSON;
+  conceder o mínimo necessário para ler/escrever documentos do Firestore. Não conceder
+  Owner, Editor, administração do Firebase Auth, ou acesso a outros projetos.
+- Configurar [federação OIDC Vercel → Google Cloud](https://vercel.com/docs/oidc/gcp):
+  habilitar as APIs IAM Credentials e STS necessárias; conferir o emissor do time, a
+  audiência exata `https://vercel.com/<time>` e mapear `google.subject=assertion.sub`.
+  Condicionar o provedor ao ID do time, ID do projeto Vercel e
+  `assertion.environment == 'production'`. Na conta de serviço, conceder
+  `roles/iam.workloadIdentityUser` ao principal do assunto exato
+  `owner:<time>:project:<projeto>:environment:production`, dentro do pool dedicado.
+  Nunca conceder a todo o pool, ao time inteiro ou ao ambiente Preview.
+- Configurar o nome público do app, a origem HTTPS exata e os domínios permitidos no
+  Firebase Authentication. Gerar o arquivo de implantação isolado:
+  `node scripts/institutional_vercel.mjs <projeto-firebase> vercel.institutional.json vercel`.
+  Não há redirecionamento para a base cifrada nesse arquivo.
+
+### Configuração (só no destino institucional)
+- Front-end: parâmetros `VITE_FIREBASE_*` do app Web, `VITE_PRIVATE_LINK_MODE=false`,
+  `VITE_ENABLE_INSTITUTIONAL_MODE=true`, `VITE_FIREBASE_TRANSPORT=vercel`.
+- Função: `MENTORIA_INSTITUTIONAL_API=true`, `MENTORIA_FIREBASE_PROJECT`,
+  `MENTORIA_ORIGIN`, `GCP_PROJECT_NUMBER`, `GCP_WIF_POOL`, `GCP_WIF_PROVIDER` e
+  `GCP_ROSTER_ACCOUNT`. Nunca salvar token OIDC, senha ou chave de serviço no Git.
+- O Firestore pode ficar inicialmente fechado ao cliente para validar apenas login,
+  leitura autorizada e cadastros no servidor. Para as outras operações já existentes
+  que usam o SDK do navegador, publicar as regras revisadas antes de já as anunciar
+  como funcionais. A revisão não migra a base antiga.
+- Só considerar a nuvem validada após as credenciais federadas funcionarem na
+  implantação escolhida e depois de login Google real e releitura em um segundo
+  navegador com conta autorizada. Conta sem perfil e origem de Preview devem falhar.
+
+Teste local sem serviços pagos:
+`MENTORIA_TEST_TRANSPORT=vercel firebase emulators:exec --only auth,firestore --project demo-mentoria360 "node functions/http-emulator.cjs"`.
+Exercita a API HTTP com tokens fictícios e Firestore emulado. Não é um teste da
+federação na nuvem ou da tela real de consentimento.
