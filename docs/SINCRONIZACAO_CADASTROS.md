@@ -67,6 +67,11 @@ A API fica desativada por padrão e em qualquer Preview.
   Não ativar o endpoint com dados reais em prévias ou em projeto do convite antigo.
 - Confirmar domínio de login e equipe nominal. Configurar contas aprovadas em
   `institution/policy` e `staff_profiles/{uid}`, via administrador do projeto.
+  A política aceita `domains` (lista de domínios exatos) e, opcionalmente,
+  `personalEmail` (uma única conta Google verificada, não um domínio). O formato
+  anterior `domain` continua aceito se `domains` não for informado. Em ambos os
+  casos, cada usuário, inclusive o pessoal, ainda precisa de perfil ativo vinculado
+  ao seu UID. Não versione a política real nem conceda acesso só pelo domínio.
 - Criar uma conta de serviço dedicada apenas nesse projeto Firebase, sem chave JSON;
   conceder o mínimo necessário para ler/escrever documentos do Firestore. Não conceder
   Owner, Editor, administração do Firebase Auth, ou acesso a outros projetos.

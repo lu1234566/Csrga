@@ -15,12 +15,21 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function isAllowedEmail(email) {
+      let policy = get(/databases/$(database)/documents/institution/policy).data;
+      let domains = policy.get('domains', [policy.get('domain', '')]);
+      let parts = email.split('@');
+      return domains is list && domains.size() > 0 && parts.size() == 2
+        && parts[0].size() > 0 && parts[1].size() > 0
+        && (parts[1] in domains || email == policy.get('personalEmail', ''));
+    }
+
     function isVerifiedUser() {
       return isSignedIn() && request.auth.token.email_verified == true
         && request.auth.token.firebase.sign_in_provider == 'google.com'
         && exists(/databases/$(database)/documents/institution/policy)
-        && request.auth.token.email.split('@').size() == 2
-        && request.auth.token.email.split('@')[1] == get(/databases/$(database)/documents/institution/policy).data.domain;
+        && request.auth.token.email is string
+        && isAllowedEmail(request.auth.token.email);
     }
 
     function isValidId(id) {

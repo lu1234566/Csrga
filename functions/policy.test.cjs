@@ -38,3 +38,21 @@ test('apoio não lê linha do tempo; coordenação lê dentro das turmas conheci
   assert.equal(timelineAllowed(staff(identity, { ...profile, role: 'apoio_eventos' }, org), d), false);
   assert.equal(timelineAllowed(staff(identity, { ...profile, role: 'coordenacao' }, org), d), true);
 });
+
+test('só os dois domínios exatos e um e-mail pessoal exato passam com perfil ativo', () => {
+  const policy = { domains: ['school.test', 'group.test'], personalEmail: 'pilot@example.test' };
+  const check = (email, active = true, verified = true, config = policy) => staff(
+    { ...identity, token: { ...token, email, email_verified: verified } },
+    { ...profile, email, active },
+    config,
+  );
+  for (const email of ['staff@school.test', 'staff@group.test', 'pilot@example.test']) {
+    assert.equal(check(email)?.role, 'professor');
+    assert.equal(check(email, false), null);
+    assert.equal(check(email, true, false), null);
+  }
+  for (const email of ['other@example.test', 'staff@sub.group.test', 'staff@group.test.invalid', '@group.test', 'a@b@group.test']) {
+    assert.equal(check(email), null);
+  }
+  assert.equal(check('pilot@example.test', true, true, { domains: [], personalEmail: 'pilot@example.test' }), null);
+});

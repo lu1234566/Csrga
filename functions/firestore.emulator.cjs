@@ -23,7 +23,10 @@ before(async () => {
     for (const role of ['coordenacao', 'mentor', 'professor', 'apoio_eventos']) {
       await setDoc(path(db, 'staff_profiles', role), { role, email: role + '@school.test', active: true, classCodes: ['2MIN1'] });
     }
-    await setDoc(path(db, 'institution', 'policy'), { domain: 'school.test' });
+    for (const [uid, email] of [['second', 'staff@group.test'], ['personal', 'pilot@example.test'], ['other', 'other@example.test'], ['suffix', 'staff@group.test.invalid']]) {
+      await setDoc(path(db, 'staff_profiles', uid), { role: 'coordenacao', email, active: true });
+    }
+    await setDoc(path(db, 'institution', 'policy'), { domains: ['school.test', 'group.test'], personalEmail: 'pilot@example.test' });
     await setDoc(path(db, 'students', 'synthetic-1'), { classCode: '2MIN1' });
     await setDoc(path(db, 'students', 'synthetic-2'), { classCode: '3MIN1' });
     await setDoc(path(db, 'pei_records', 'synthetic-1'), { studentId: 'synthetic-1' });
@@ -77,4 +80,16 @@ test('coordenação não pode contornar o cadastro nem ler recibo pelo cliente',
     hasPei:false,hasDietaryAlert:false,hasCareAlert:false,councilAlert:false,createdAt:serverTimestamp(),updatedAt:serverTimestamp(),
   }));
   await assertFails(getDoc(path(db,'registration_receipts','example')));
+});
+
+test('domínio secundário e exceção pessoal exigem Google verificado e perfil ativo', async () => {
+  const attempt = (uid, email, suffix, verified = true) =>
+    setDoc(path(user(uid, google(email,verified)), 'timeline_records', uid + '-' + suffix), { ...item(), authorUid: uid });
+  for (const [uid, email] of [['second', 'staff@group.test'], ['personal', 'pilot@example.test']]) {
+    await assertSucceeds(attempt(uid,email,'valid'));
+    await assertFails(attempt(uid,email,'unverified',false));
+  }
+  for (const [uid, email] of [['other', 'other@example.test'], ['suffix', 'staff@group.test.invalid'], ['no-profile', 'pilot@example.test']]) {
+    await assertFails(attempt(uid,email,'denied'));
+  }
 });
