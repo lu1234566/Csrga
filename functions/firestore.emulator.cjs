@@ -68,3 +68,13 @@ test('professor cria apoio; mentoria modifica status sem regravar aluno', async 
     status: 'concluido', updatedAt: serverTimestamp(), updatedByUid: 'mentor',
   }));
 });
+
+test('coordenação não pode contornar o cadastro nem ler recibo pelo cliente',async()=>{
+  const db=user('coordenacao');
+  await assertFails(setDoc(path(db,'students','direct-registration'),{
+    fullName:'Estudante Fictício',raCode:'DIRECT-1234',institutionalEmail:'',classCode:'1MIN1',
+    programStage:'MYP',academicYear:2027,status:'ativo',areasOfInterest:[],clubs:[],olympiads:[],
+    hasPei:false,hasDietaryAlert:false,hasCareAlert:false,councilAlert:false,createdAt:serverTimestamp(),updatedAt:serverTimestamp(),
+  }));
+  await assertFails(getDoc(path(db,'registration_receipts','example')));
+});

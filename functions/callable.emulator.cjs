@@ -20,6 +20,7 @@ before(async () => {
   for (const role of ['coordenacao', 'mentor', 'professor', 'apoio_eventos']) {
     seed('staff_profiles/synthetic-' + role, { role, email: 'synthetic-' + role + '@school.test', active: true, classCodes: ['2MIN1'] });
   }
+  seed('staff_profiles/synthetic-coordenacao-leitura', { role: 'coordenacao', email: 'synthetic-coordenacao-leitura@school.test', active: true, classCodes: [] });
   seed('students/current', { classCode: '2MIN1', fullName: 'Pessoa Fictícia', councilSummary: 'Campo interno' });
   seed('students/transferred', { classCode: '3MIN1', fullName: 'Transferência Fictícia' });
   seed('pei_records/current', { studentId: 'current', peiSummary: 'Apoio fictício', accommodations: 'Adaptação teste' });
@@ -73,7 +74,7 @@ test('cadastro em lote persiste e aparece em nova leitura, repetição não dupl
   const id=randomUUID();
   assert.deepEqual(await sendRegistration('coordenacao',rows,id),{count:2});
   assert.deepEqual(await sendRegistration('coordenacao',rows,id),{count:2});
-  assert.equal((await call('synthetic-coordenacao','dataset')).students.filter(s=>s.raCode?.startsWith('SYNC-')).length,2);
+  assert.equal((await call('synthetic-coordenacao-leitura','dataset')).students.filter(s=>s.raCode?.startsWith('SYNC-')).length,2);
   assert.equal((await db.collection('audit_logs').where('action','==','student.register').get()).size,1);
   await assert.rejects(sendRegistration('coordenacao',[row('OTHER-1234','Cadastro Teste Z')],id),matches('failed-precondition'));
 });
