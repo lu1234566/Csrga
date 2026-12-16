@@ -57,3 +57,35 @@ test('apoio recebe só restrições da turma atual e a exportação é auditada'
 test('pauta do mentor não inclui matrícula transferida', async () => {
   assert.deepEqual((await call('synthetic-mentor', 'council-export')).map(d => d.id), ['ok']);
 });
+
+const { randomUUID } = require('node:crypto');
+const { registerInstitutionalStudents } = require('./index.cjs');
+const row = (ra, name, email='') => ({ line: 2, input: {name,ra,email,classCode:'SEM_TURMA',year:'2027',stage:'DP',status:'ativo',interests:'',clubs:'',olympiads:''} });
+const sendRegistration = (role, rows, requestId=randomUUID(),source='batch') => registerInstitutionalStudents.run({
+  auth: role ? {uid:'synthetic-'+role,token:{email:'synthetic-'+role+'@school.test',email_verified:true,firebase:{sign_in_provider:'google.com'}}} : undefined,
+  data:{rows,requestId,source},
+});
+test('cadastro: anônimo, docente e conta sem perfil são negados', async ()=>{
+  for (const role of [null,'professor','sem-perfil']) await assert.rejects(sendRegistration(role,[row('SEC-1234','Cadastro Teste')]), matches(role?'permission-denied':'unauthenticated'));
+});
+test('cadastro em lote persiste e aparece em nova leitura, repetição não duplica', async ()=>{
+  const rows=[row('SYNC-1234','Cadastro Teste Um'),row('SYNC-5678','Cadastro Teste Dois','aluno@school.test')];
+  const id=randomUUID();
+  assert.deepEqual(await sendRegistration('coordenacao',rows,id),{count:2});
+  assert.deepEqual(await sendRegistration('coordenacao',rows,id),{count:2});
+  assert.equal((await call('synthetic-coordenacao','dataset')).students.filter(s=>s.raCode?.startsWith('SYNC-')).length,2);
+  assert.equal((await db.collection('audit_logs').where('action','==','student.register').get()).size,1);
+  await assert.rejects(sendRegistration('coordenacao',[row('OTHER-1234','Cadastro Teste Z')],id),matches('failed-precondition'));
+});
+test('cadastro é atômico e só grava uma requisição concorrente para o mesmo RA', async ()=>{
+  await assert.rejects(sendRegistration('coordenacao',[row('SYNC-1234','Teste Repetido'),row('ATOM-1234','Não Gravar')]),matches('already-exists'));
+  assert.equal((await db.collection('students').where('raCode','==','ATOM-1234').get()).size,0);
+  const attempts=await Promise.allSettled(['Alfa','Beta'].map(name=>sendRegistration('coordenacao',[row('RACE-1234','Concorrente '+name)],randomUUID(),'manual')));
+  assert.equal(attempts.filter(r=>r.status==='fulfilled').length,1);
+  assert.equal(attempts.find(r=>r.status==='rejected').reason.code,'already-exists');
+  assert.equal((await db.collection('students').where('raCode','==','RACE-1234').get()).size,1);
+});
+test('cadastro rejeita entrada nula e e-mail duplicado entre registros', async ()=>{
+  await assert.rejects(sendRegistration('coordenacao',[null]),matches('invalid-argument'));
+  await assert.rejects(sendRegistration('coordenacao',[row('MAIL-1234','Email Teste','ALUNO@SCHOOL.TEST')]),matches('already-exists'));
+});

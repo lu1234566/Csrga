@@ -85,7 +85,7 @@ service cloud.firestore {
         ])
         && data.raCode is string && data.raCode.size() >= 4 && data.raCode.size() <= 24 && data.raCode.matches('^[A-Z0-9\\-]+$')
         && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 140
-        && data.institutionalEmail is string && data.institutionalEmail.size() >= 5 && data.institutionalEmail.size() <= 160
+        && data.institutionalEmail is string && (data.institutionalEmail.size() == 0 || data.institutionalEmail.size() >= 5) && data.institutionalEmail.size() <= 160
         && isValidClassCode(data.classCode)
         && data.programStage is string && data.programStage in ['MYP', 'DP']
         && data.academicYear is int && data.academicYear >= 2024 && data.academicYear <= 2035
@@ -194,15 +194,16 @@ service cloud.firestore {
     match /students/{studentId} {
       // Reads go through the scoped callable (including audited timeline reads).
       allow read: if false;
-      allow create: if isCoordenacao()
-        && isValidId(studentId)
-        && isValidStudent(incoming())
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+      // Cadastro somente pelo callable para garantir deduplicação e auditoria atômicas.
+      allow create: if false;
       allow update: if isMentor()
         && isValidId(studentId)
         && isValidStudent(incoming())
         && incoming().raCode == existing().raCode
+        && incoming().fullName == existing().fullName
+        && incoming().institutionalEmail == existing().institutionalEmail
+        && incoming().classCode == existing().classCode
+        && incoming().academicYear == existing().academicYear
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (

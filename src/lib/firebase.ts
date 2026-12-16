@@ -1,3 +1,4 @@
+import type { StudentRow } from './studentRegistration';
 import { privateLinkMode } from './privateLink';
 import { initializeApp } from 'firebase/app';
 import { initializeAuth, inMemoryPersistence, browserPopupRedirectResolver, GoogleAuthProvider, signInWithPopup, signOut, type User } from 'firebase/auth';
@@ -87,4 +88,11 @@ export async function persistSupportUpdate(student: Student, plan: SupportPlan, 
   const payload = { status, updatedByUid: user.uid, updatedAt: serverTimestamp() };
   if (isNew) await setDoc(ref, { ...payload, studentId, classCode, subject, hasPei: false, createdAt: serverTimestamp() });
   else await updateDoc(ref, payload);
+}
+
+export async function registerInstitutionalStudents(rows:StudentRow[],source:'manual'|'batch',requestId:string) {
+  if (!functions || !auth?.currentUser) throw new Error('Sessão institucional indisponível.');
+  return (await httpsCallable<{ rows:StudentRow[]; source:'manual'|'batch'; requestId:string },{count:number}>(
+    functions, 'registerInstitutionalStudents',
+  )({rows,source,requestId})).data;
 }

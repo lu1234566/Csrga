@@ -9,7 +9,7 @@ import { getTodayIso } from './lib/schoolDate';
 import { projectWorkspace, workspaceId } from './lib/workspaceProjection';
 import React, { useCallback, useEffect, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { auth, firebaseEnabled, fetchInstitutionalDataset, fetchInstitutionalPei, getStaffSession, persistMilestoneUpdate, persistSupportUpdate, persistTimelineRecord, signInWithGoogleStaff, signOutStaff } from './lib/firebase';
+import { auth, firebaseEnabled, fetchInstitutionalDataset, fetchInstitutionalPei, getStaffSession, persistMilestoneUpdate, persistSupportUpdate, persistTimelineRecord, registerInstitutionalStudents, signInWithGoogleStaff, signOutStaff } from './lib/firebase';
 import { WorkspaceV2, type WorkspaceEntry } from './components/WorkspaceV2';
 import { readPrivateBase } from './lib/privateImport';
 import { hasPrivateVault, writePrivateVault, openPrivateVault, removePrivateVault } from './lib/privateVault';
@@ -274,8 +274,41 @@ function AppShell({initialPrivateDataset,onCloseLink}:{initialPrivateDataset?:Hu
   };
   const handleSignOut = () => { resetInstitutional(); void signOutStaff().catch(()=>showToast('Dados ocultados, mas não foi possível confirmar a saída do Google.')); };
 
-  const handleStudentRegistration = (rows:StudentRow[],source:'manual'|'batch'):string|null => {
-    if(authUser||authLoading||activeRole!=='coordenacao')return 'Cadastro indisponível neste perfil.';
+
+  const registrationRequest = React.useRef<{ uid:string; key:string; id:string } | null>(null);
+  const refreshInstitutionalRoster = async (uid:string) => {
+    try {
+      const fresh = await fetchInstitutionalDataset();
+      if (auth?.currentUser?.uid!==uid) return false;
+      setDataset(fresh);
+      return true;
+    } catch { return false; }
+  };
+  const handleStudentRegistration = async (rows:StudentRow[],source:'manual'|'batch'):Promise<string|null> => {
+    if(authLoading||activeRole!=='coordenacao')return 'Cadastro indisponível neste perfil.';
+    if(authUser){
+      const uid=authUser.uid;
+      if(auth?.currentUser?.uid!==uid||privateLinkMode)return 'Entre novamente com a conta institucional.';
+      const key=JSON.stringify({rows,source});
+      if(registrationRequest.current?.uid!==uid||registrationRequest.current?.key!==key){
+        registrationRequest.current={uid,key,id:crypto.randomUUID()};
+      }
+      try {
+        await registerInstitutionalStudents(rows,source,registrationRequest.current.id);
+      } catch (problem) {
+        const code=(problem as {code?:string})?.code;
+        if(code==='functions/already-exists'){
+          await refreshInstitutionalRoster(uid);
+          return 'Cadastro duplicado. Confira a lista atualizada antes de tentar de novo.';
+        }
+        if(code==='functions/permission-denied'||code==='functions/unauthenticated')return 'Sua conta não tem permissão institucional de cadastro.';
+        if(code==='functions/invalid-argument'||code==='functions/resource-exhausted')return 'O servidor recusou os dados ou atingiu o limite. Nenhum cadastro foi gravado.';
+        return 'O servidor não confirmou o resultado. Mantenha os mesmos dados e tente novamente para recuperar a confirmação.';
+      }
+      registrationRequest.current=null;
+      if(!(await refreshInstitutionalRoster(uid)))showToast('Cadastro confirmado no servidor; atualize a lista para visualizá-lo.');
+      return null;
+    }
     try {
       const next=addStudentRows(dataset,rows,source,activeRole);
       setDataset(next);
@@ -595,7 +628,11 @@ function AppShell({initialPrivateDataset,onCloseLink}:{initialPrivateDataset?:Hu
           {activeView === 'dashboard' && !(authUser && activeRole==='apoio_eventos') && (activeRole==='apoio_eventos' || directoryOpen) && (
             <>
             {presentationMode&&activeRole!=='apoio_eventos' && <button type="button" className="notebook-secondary mb-5" onClick={()=>setDirectoryOpen(false)}>← Voltar ao caderno</button>}
-            {activeRole==='coordenacao'&&!authUser&&!authLoading&&<StudentRegistration students={dataset.students} classFilter={classFilter} mode={privateLinkMode?'invite':isPrivate?'vault':'demo'} onRegister={handleStudentRegistration}/>}
+            {authUser&&!authLoading&&<button type="button" className="no-print mb-3 text-sm text-blue-800 underline" onClick={async()=>{
+              const updated=await refreshInstitutionalRoster(authUser.uid);
+              showToast(updated?'Lista atualizada do servidor.':'Não foi possível atualizar a lista agora.');
+            }}>Atualizar lista institucional</button>}
+            {activeRole==='coordenacao'&&!authLoading&&<StudentRegistration key={authUser?.uid??(isPrivate?'local':'demo')} students={dataset.students} classFilter={classFilter} mode={authUser?'institutional':privateLinkMode?'invite':isPrivate?'vault':'demo'} onRegister={handleStudentRegistration}/>}
             <DashboardView
               compact={!presentationMode&&activeRole!=='apoio_eventos'}
               dataset={viewDataset}

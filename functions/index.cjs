@@ -88,3 +88,9 @@ exports.readInstitutional = onCall({ region: 'us-central1', maxInstances: 4, tim
     supportPlans: supportPlans.filter(attached).map(d => ({ ...fields(d, 'id studentId classCode subject status'), hasPei: false, attendanceRate: 0, attendanceRecorded: false })),
   };
 });
+
+const { registrationHandler } = require('./student-registration.cjs');
+exports.registerInstitutionalStudents = onCall(
+  { region: 'us-central1', maxInstances: 4, timeoutSeconds: 30 },
+  registrationHandler(db,HttpsError,()=>FieldValue.serverTimestamp())
+);
