@@ -1,9 +1,9 @@
 import type { StudentRow } from './studentRegistration';
 import { privateLinkMode } from './privateLink';
 import { initializeApp } from 'firebase/app';
-import { initializeAuth, inMemoryPersistence, browserPopupRedirectResolver, GoogleAuthProvider, signInWithPopup, signOut, type User } from 'firebase/auth';
-import { doc, getFirestore, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
-import { getFunctions, httpsCallable } from 'firebase/functions';
+import { connectAuthEmulator, initializeAuth, inMemoryPersistence, browserPopupRedirectResolver, GoogleAuthProvider, signInWithPopup, signOut, type User } from 'firebase/auth';
+import { connectFirestoreEmulator, doc, getFirestore, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
 import type { AcademicMilestone, HubDataset, StaffRole, Student, SupportPlan, TimelineRecord, PeiRecord, HealthCareAlert } from '../types/pedagogical';
 
 import { presentationMode } from './presentationMode';
@@ -22,6 +22,17 @@ export const auth = app ? initializeAuth(app, { persistence: inMemoryPersistence
 export const db = app ? getFirestore(app, env.VITE_FIREBASE_DATABASE_ID || '(default)') : null;
 const functions = app ? getFunctions(app, env.VITE_FIREBASE_FUNCTIONS_REGION || 'us-central1') : null;
 
+// Only the local dev server with a demo project can connect to the emulators.
+if (import.meta.env.DEV && env.VITE_FIREBASE_LOCAL_TEST === 'true') {
+  if (window.location.hostname!=='127.0.0.1'||config.projectId!=='demo-mentoria360'||!auth||!db||!functions) {
+    throw new Error('Configuração de teste local inválida.');
+  }
+  connectAuthEmulator(auth,'http://127.0.0.1:9099',{disableWarnings:true});
+  connectFirestoreEmulator(db,'127.0.0.1',8080);
+  connectFunctionsEmulator(functions,'127.0.0.1',5002);
+}
+
+
 async function ask<T>(action: string, studentId?: string): Promise<T> {
   if (!functions || !auth?.currentUser) throw new Error('Sessão institucional indisponível.');
   return (await httpsCallable<{ action: string; studentId?: string }, T>(functions, 'readInstitutional')(
@@ -39,7 +50,9 @@ export async function signInWithGoogleStaff(): Promise<User> {
   if (!auth) throw new Error('Firebase institucional não configurado.');
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
-  const result = await signInWithPopup(auth, provider);
+  const result = import.meta.env.DEV && env.VITE_FIREBASE_LOCAL_TEST === 'true'
+    ? await (await import('./localAuthFixture')).signInFixture(auth, provider)
+    : await signInWithPopup(auth, provider);
   try {
     await getStaffSession();
     return result.user;

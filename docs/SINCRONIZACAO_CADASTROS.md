@@ -37,3 +37,21 @@ O modo de demonstração, o cofre local e o convite cifrado **não** gravam ness
    separado de importação e validação. Tratar o convite anterior separadamente: acesso pelo
    link completo não equivale a controle nominal. Não desativar origem ou links sem combinar
    a transição com os responsáveis.
+
+## Homologação isolada com Firebase
+- O fluxo real da aplicação (botão de login Google, função callable e Firestore) pode
+  ser exercitado em localhost com as contas fictícias do emulador. Instale as
+  dependências da raiz com `bun install --frozen-lockfile` e as de Functions com
+  `npm ci --prefix functions`. Com Firebase CLI, Java e Chromium instalados, execute:
+  `firebase emulators:exec --only auth,firestore --project demo-mentoria360 "node functions/http-emulator.cjs"`.
+- O modo de teste só é habilitado pelo servidor de desenvolvimento, em
+  127.0.0.1, no projeto fictício `demo-mentoria360`. Não é executado no build.
+- Para a implantação institucional separada, gere a configuração de hospedagem em um
+  arquivo novo com `node scripts/institutional_vercel.mjs <id-firebase-aprovado> <arquivo-novo.json>`.
+  Ela abre os destinos necessários do Firebase, não inclui o redirecionamento da base cifrada
+  e não modifica `vercel.json` da demonstração. Revise a rede no piloto: o modelo supõe
+  o domínio Firebase Auth padrão e as Functions em `us-central1`. Autorize no Firebase
+  apenas o host institucional escolhido; teste o login Google real nesse host antes de
+  qualquer importação oficial.
+- Cloud Functions para Firebase em produção exige o [plano Blaze](https://firebase.google.com/docs/functions/get-started#deploy-functions-to-a-production-environment).
+  Não habilite faturamento sem autorização institucional. O emulador não exige plano pago.
