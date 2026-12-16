@@ -1,17 +1,36 @@
 {
-  "rewrites": [
-    { "source": "/privado.cipher", "destination": "https://mentoria-base-cifrada.vercel.app/privado.cipher" }
-  ],
   "headers": [
     {
       "source": "/(.*)",
       "headers": [
-        {"key":"Referrer-Policy","value":"no-referrer"},
-        {"key":"X-Content-Type-Options","value":"nosniff"},
-        {"key":"X-Robots-Tag","value":"noindex, nofollow, noarchive"},
-        {"key":"Content-Security-Policy","value":"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"}
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow, noarchive"
+        },
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; script-src 'self' https://apis.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://mentoria360-41d7e.firebaseapp.com https://us-central1-mentoria360-41d7e.cloudfunctions.net; frame-src https://mentoria360-41d7e.firebaseapp.com; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+        },
+        {
+          "key": "Cross-Origin-Opener-Policy",
+          "value": "same-origin-allow-popups"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
       ]
-    },
-    {"source":"/privado.cipher","headers":[{"key":"Cache-Control","value":"no-store"}]}
+    }
+  ],
+  "regions": [
+    "gru1"
   ]
 }
