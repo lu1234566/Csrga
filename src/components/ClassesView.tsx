@@ -6,6 +6,7 @@ import { CONTACT_LABELS, CONTACT_TARGETS, dueText, needsContact, summarizeCovera
 import { classLabel, foldText } from '../lib/text';
 import { ContactCell, EmptyState, Tabs } from './ui';
 import { ProjectsBoard } from './ProjectsBoard';
+import type React from 'react';
 
 export type ClassFocus = 'all' | 'no-contact' | 'late' | 'project' | 'support' | 'pei' | 'dietary';
 type Sort = 'name' | 'contact' | 'due';
@@ -16,11 +17,15 @@ type Props = {
   sourceMode?: 'local';
   onOpenStudent: (student: Student) => void; onRecord: (student: Student) => void; onRegister: () => void;
   onUpdateMilestoneStatus: (milestoneId: string, status: MilestoneStatus) => void;
+  /** Cross-student detailed records for the class (local and demo modes only). */
+  records?: React.ReactNode;
+  tab: ClassTab; onTabChange: (tab: ClassTab) => void;
 };
+export type ClassTab = 'grid' | 'projects' | 'records';
 
 export function ClassesView(props: Props) {
-  const { dataset, classFilter, onClassFilterChange, role, today, coverage, target, onTargetChange, focus, onFocusChange, canRecord, canRegister, onOpenStudent, onRecord, onRegister } = props;
-  const [tab, setTab] = useState<'grid' | 'projects'>('grid');
+  const { tab: requested, onTabChange: setTab, records, dataset, classFilter, onClassFilterChange, role, today, coverage, target, onTargetChange, focus, onFocusChange, canRecord, canRegister, onOpenStudent, onRecord, onRegister } = props;
+  const tab: ClassTab = requested === 'records' && !records ? 'grid' : requested;
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<Sort>('name');
   const info = dataset.classes.find(c => c.code === classFilter);
@@ -88,10 +93,10 @@ export function ClassesView(props: Props) {
     </header>
 
     <Tabs label="Visões da turma" idPrefix="classes" value={tab} onChange={setTab}
-      items={[{ id: 'grid', label: 'Acompanhamento' }, { id: 'projects', label: 'Projetos IB' }]} />
+      items={[{ id: 'grid', label: 'Acompanhamento' }, { id: 'projects', label: 'Projetos IB' }, { id: 'records', label: 'Registros detalhados', hidden: !records }]} />
 
     <div id="classes-panel" role="tabpanel" aria-labelledby={'classes-tab-' + tab} className="stack">
-      {tab === 'projects' ? <ProjectsBoard dataset={dataset} classFilter={classFilter} role={role} today={today}
+      {tab === 'records' ? records : tab === 'projects' ? <ProjectsBoard dataset={dataset} classFilter={classFilter} role={role} today={today}
         onUpdateMilestoneStatus={props.onUpdateMilestoneStatus} onOpenStudent={onOpenStudent} /> : <>
         <div className="toolbar">
           <label className="toolbar-field toolbar-grow">Buscar na turma

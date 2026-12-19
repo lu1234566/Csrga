@@ -44,7 +44,9 @@ export function StudentPage(props: Props) {
   const { student, dataset, coverage, today, classmates, activeRole, currentUserName, currentUserUid, onOpenFamilyReport, onRequestPei } = props;
   const local = dataset.sourceMode === 'local';
   const allowed = getAllowedTimelineCategoriesForRole(activeRole);
-  const [tab, setTab] = useState<Tab>(local && !props.openNewRecordInitially ? 'source' : 'timeline');
+  // Base real sem registros no app: começa pela planilha de origem, que é onde está o histórico.
+  const [tab, setTab] = useState<Tab>(() => local && !props.openNewRecordInitially
+    && !dataset.timelineRecords.some(r => r.studentId === student.id) ? 'source' : 'timeline');
   const [showForm, setShowForm] = useState(Boolean(props.openNewRecordInitially) && allowed.length > 0);
   const [categoryFilter, setCategoryFilter] = useState<TimelineCategory | 'ALL'>('ALL');
   const [copied, setCopied] = useState(false);

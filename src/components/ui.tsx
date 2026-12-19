@@ -67,10 +67,10 @@ export function Tabs<T extends string>({ label, items, value, onChange, idPrefix
 
 export function ContactCell({ info, today, label }: { info: ContactInfo; today: string; label: string }) {
   if (info.status === 'na') return <span className="contact contact-na" aria-label={label + ': não se aplica'}>—</span>;
-  const text = info.last ? shortDate(info.last, today) : 'Sem registro';
   return <span className={'contact contact-' + info.status} title={label}>
     <span className="contact-dot" aria-hidden="true" />
-    <span><strong>{text}</strong><small>{info.last ? relativeDays(info.days) : 'Nunca registrado'}</small></span>
+    {info.last ? <span><strong>{shortDate(info.last, today)}</strong><small>{relativeDays(info.days)}</small></span>
+      : <span><strong>Sem registro</strong></span>}
   </span>;
 }
 

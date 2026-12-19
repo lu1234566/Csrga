@@ -6,10 +6,10 @@ A versão de apresentação usa as mesmas telas do Mentoria360, com quatro estud
 
 ## Roteiro de 4 minutos
 
-1. **Caderno (45 s).** “O que precisa de acompanhamento hoje?” Mostre a diferença entre prazo vencido, prazo para hoje e prazo futuro. Lia tem uma próxima ação clara: revisar o plano do Projeto Pessoal.
-2. **Ficha 360° (60 s).** Abra Lia e consulte a linha do tempo. Mostre como a combinação anterior explica a tarefa de hoje. Se quiser, registre uma devolutiva fictícia.
-3. **Radar (60 s).** Em Theo, digite “Matemática” e clique em **Convocar para apoio**. Confira que ele sai da fila de estudantes sem apoio. Marque o encaminhamento de Lia como resolvido para mostrar a atualização da fila.
-4. **Conselho (45 s).** Abra a prévia da turma 2MIN1. Mostre a saída para impressão, identificada como dados fictícios. Se houver tempo, simule um perfil no menu; isso demonstra as telas, não autenticação institucional.
+1. **Início (45 s).** “O que precisa de atenção hoje?” Clique em **Prazos vencidos** e mostre o próximo passo de Lia, com responsável e prazo. Mostre a busca **Encontrar estudante**.
+2. **Ficha do estudante (60 s).** Na ficha de Lia, consulte a linha do tempo e clique em **Registrar** para anotar uma conversa fictícia. O último contato e o próximo passo se atualizam na hora. **Marcar resolvido** tira o item vencido da lista.
+3. **Turma (45 s).** A grade mostra, para cada estudante, há quanto tempo foi a última conversa com mentor, família e college. Filtre por **Sem conversa recente** e registre direto pela linha.
+4. **Conselho (60 s).** Em Theo, digite “Matemática” e clique em **Convocar para apoio**. Registre uma decisão com responsável e prazo: ela entra na pauta impressa e vira próximo passo no Início. Se houver tempo, simule um perfil no menu; isso demonstra as telas, não autenticação institucional.
 
 **Pedido para encerrar:** “Podemos escolher uma turma para um piloto acompanhado e nomear quem valida o fluxo, as permissões e o que efetivamente precisa ser registrado?”
 

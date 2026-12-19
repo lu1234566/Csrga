@@ -1,104 +1,96 @@
-import { StudentRegistration } from './components/StudentRegistration';
-import { addStudentRows, type StudentRow } from './lib/studentRegistration';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { onAuthStateChanged, type User } from 'firebase/auth';
+import { Lock, Menu, Plus, Save, X } from 'lucide-react';
+import { addStudentRows, canRegisterStudents, type StudentRow } from './lib/studentRegistration';
 import { privateLinkMode } from './lib/privateLink';
-import { PrivateLinkGate } from './components/PrivateLinkGate';
 import { DOC_CHECK_MODULE, makeDocCheck, type DocCheckInput } from './lib/reconciliation';
 import { makeCouncilEntry, type CouncilDecisionDraft } from './lib/councilDecision';
-import { InstitutionalExport } from './components/InstitutionalExport';
 import { getTodayIso } from './lib/schoolDate';
 import { projectWorkspace, workspaceId } from './lib/workspaceProjection';
-import React, { useCallback, useEffect, useState } from 'react';
-import { onAuthStateChanged, type User } from 'firebase/auth';
 import { auth, firebaseEnabled, fetchInstitutionalDataset, fetchInstitutionalPei, getStaffSession, persistMilestoneUpdate, persistSupportUpdate, persistTimelineRecord, signInWithGoogleStaff, signOutStaff } from './lib/firebase';
-import { WorkspaceV2, type WorkspaceEntry } from './components/WorkspaceV2';
 import { readPrivateBase } from './lib/privateImport';
 import { hasPrivateVault, writePrivateVault, openPrivateVault, removePrivateVault } from './lib/privateVault';
-import { Home, Menu, Plus } from 'lucide-react';
+import { scopeDataset } from './lib/classScope';
+import { computeCoverage, DEFAULT_CONTACT_TARGET } from './lib/coverage';
+import { countFollowUps, makeFollowUpRows } from './lib/followUps';
+import { presentationMode } from './lib/presentationMode';
+import { rebaseDemoDates } from './lib/demoDates';
+import {
+  getAllowedTimelineCategoriesForRole, MILESTONE_STATUS_LABELS, ROLE_LABELS, SUPPORT_STATUS_LABELS,
+} from './lib/pedagogicalLogic';
+import { createPresentationDataset } from './data/presentation';
+import { generateSeedDataset2026 } from './data/seed2026';
+import { PrivateLinkGate } from './components/PrivateLinkGate';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Sidebar } from './components/Sidebar';
-import { ClassHome } from './components/ClassHome';
-import { scopeDataset } from './lib/classScope';
-import { OrientationNotebook } from './components/OrientationNotebook';
-import { DashboardView } from './components/DashboardView';
-import { StudentDrawer360 } from './components/StudentDrawer360';
-import { KanbanView } from './components/KanbanView';
-import { RadarReportsView } from './components/RadarReportsView';
-import { GovernanceEtlView } from './components/GovernanceEtlView';
+import { HomeView } from './components/HomeView';
+import { ClassesView, type ClassFocus, type ClassTab } from './components/ClassesView';
+import { StudentPage } from './components/StudentPage';
+import { StudentPicker } from './components/StudentPicker';
+import { CouncilView } from './components/CouncilView';
+import { ReportsView } from './components/ReportsView';
+import { AdminView, type AdminTab, type DataMode } from './components/AdminView';
+import { DietaryView } from './components/DietaryView';
+import { InstitutionalExport } from './components/InstitutionalExport';
+import { WorkspaceV2, type WorkspaceEntry } from './components/WorkspaceV2';
+import { StudentRegistration } from './components/StudentRegistration';
 import { QuickRecordModal } from './components/QuickRecordModal';
 import { PresentationGuide, type PresentationStep } from './components/PresentationGuide';
-import { createPresentationDataset } from './data/presentation';
-import { presentationMode } from './lib/presentationMode';
-import { generateSeedDataset2026 } from './data/seed2026';
-import {
-  computeKpis,
-  getAllowedTimelineCategoriesForRole,
-  MILESTONE_STATUS_LABELS,
-  ROLE_LABELS,
-  SUPPORT_STATUS_LABELS,
-} from './lib/pedagogicalLogic';
+import { Dialog } from './components/ui';
 import type {
-  ActiveView,
-  AuditLog,
-  ClassCode,
-  HubDataset,
-  MilestoneStatus,
-  StaffRole,
-  Student,
-  SupportStatus,
-  TimelineRecord,
+  ActiveView, AuditLog, ClassCode, HubDataset, MilestoneStatus, StaffRole, Student, SupportStatus, TimelineRecord,
 } from './types/pedagogical';
 
-
-const VIEW_BREADCRUMBS: Record<ActiveView, string> = {
-  home: 'Início',
-  reports: 'Relatórios',
-  dashboard: 'Estudantes e acompanhamento',
-  kanban: 'Central de Projetos (Kanban)',
-  radar: 'Radar pedagógico',
-  governance: 'Governança LGPD & Saneamento ETL',
-  workspace: 'Gestão pedagógica / V2',
+const VIEW_TITLES: Record<ActiveView, string> = {
+  home: 'Início', classes: 'Turmas', student: 'Estudante', council: 'Conselho', reports: 'Relatórios', admin: 'Administração', dietary: 'Restrições alimentares',
+};
+const BACK_LABELS: Partial<Record<ActiveView, string>> = {
+  home: 'Voltar ao início', classes: 'Voltar à turma', council: 'Voltar ao conselho', reports: 'Voltar aos relatórios', student: 'Voltar à busca', admin: 'Voltar à administração',
 };
 
 function nowFormatted(): string {
   const d = new Date();
-  const yyyy = d.getFullYear();
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  const hh = String(d.getHours()).padStart(2, '0');
-  const min = String(d.getMinutes()).padStart(2, '0');
-  return `${yyyy}-${mm}-${dd} ${hh}:${min}`;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-function loadInitialDataset(): HubDataset { return presentationMode ? createPresentationDataset() : generateSeedDataset2026(); }
+const demoDataset = () => rebaseDemoDates(generateSeedDataset2026(), getTodayIso());
+function loadInitialDataset(): HubDataset { return presentationMode ? createPresentationDataset() : demoDataset(); }
+const scrollTop = () => window.scrollTo({ top: 0 });
 
-function AppShell({initialPrivateDataset,onCloseLink}:{initialPrivateDataset?:HubDataset;onCloseLink?:()=>void}={}) {
-  const [dataset, setDataset] = useState<HubDataset>(() => initialPrivateDataset??loadInitialDataset());
-  const [presentationStep,setPresentationStep] = useState<PresentationStep | null>('caderno');
-  const [directoryOpen, setDirectoryOpen] = useState(false);
-  const [activeView, setActiveView] = useState<ActiveView>(presentationMode?'dashboard':'home');
+function AppShell({ initialPrivateDataset, onCloseLink }: { initialPrivateDataset?: HubDataset; onCloseLink?: () => void } = {}) {
+  const [dataset, setDataset] = useState<HubDataset>(() => initialPrivateDataset ?? loadInitialDataset());
+  const [presentationStep, setPresentationStep] = useState<PresentationStep | null>('inicio');
+  const [activeView, setActiveView] = useState<ActiveView>('home');
   const [activeRole, setActiveRole] = useState<StaffRole>('coordenacao');
   const [classFilter, setClassFilter] = useState<ClassCode | 'ALL'>('ALL');
+  const [classFocus, setClassFocus] = useState<ClassFocus>('all');
+  const [classTab, setClassTab] = useState<ClassTab>('grid');
+  const [contactTarget, setContactTarget] = useState(DEFAULT_CONTACT_TARGET);
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
-  const [drawerOpenNewRecord, setDrawerOpenNewRecord] = useState(false);
-  const [reportStudentId, setReportStudentId] = useState<string | null>(null);
-  const [quickModalOpen, setQuickModalOpen] = useState(false);
+  const [returnView, setReturnView] = useState<ActiveView>('home');
+  const [openRecordOnStudent, setOpenRecordOnStudent] = useState(false);
+  const [recentIds, setRecentIds] = useState<string[]>([]);
+  const [reportStudentId, setReportStudentId] = useState('');
+  const [adminTab, setAdminTab] = useState<AdminTab>('students');
+  const [quickRecord, setQuickRecord] = useState<{ open: boolean; studentId?: string }>({ open: false });
+  const [registrationOpen, setRegistrationOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  const [authUser,setAuthUser] = useState<User|null>(null);
-  const [authLoading,setAuthLoading] = useState(false);
+  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [authLoading, setAuthLoading] = useState(false);
   const isPrivate = dataset.sourceMode === 'local';
   const [workspaceEntries, setWorkspaceEntries] = useState<WorkspaceEntry[]>([]);
-  const [vaultExists,setVaultExists] = useState<boolean|null>(null);
-  const [vaultPassword,setVaultPassword] = useState('');
-  const [vaultConfirmation,setVaultConfirmation] = useState('');
-  const [pendingFile,setPendingFile] = useState<File|null>(null);
-  const [vaultBusy,setVaultBusy] = useState(false);
-  const [vaultError,setVaultError] = useState('');
-  const [sessionPassword,setSessionPassword] = useState('');
-
-  const [savedSnapshot, setSavedSnapshot] = useState<{dataset:HubDataset;entries:WorkspaceEntry[]} | null>(null);
+  const [vaultExists, setVaultExists] = useState<boolean | null>(null);
+  const [vaultBusy, setVaultBusy] = useState(false);
+  const [vaultError, setVaultError] = useState('');
+  const [sessionPassword, setSessionPassword] = useState('');
+  const [savedSnapshot, setSavedSnapshot] = useState<{ dataset: HubDataset; entries: WorkspaceEntry[] } | null>(null);
   const dirty = !privateLinkMode && isPrivate && (dataset !== savedSnapshot?.dataset || workspaceEntries !== savedSnapshot?.entries);
+  const dataMode: DataMode = authUser ? 'institutional' : privateLinkMode ? 'invite' : isPrivate ? 'local' : presentationMode ? 'presentation' : 'demo';
+  const homeMode = dataMode === 'presentation' ? 'demo' : dataMode;
+
   useEffect(() => {
     if (presentationMode || privateLinkMode) return;
     let mounted = true;
@@ -113,606 +105,397 @@ function AppShell({initialPrivateDataset,onCloseLink}:{initialPrivateDataset?:Hu
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
-  const viewDataset = React.useMemo(() => projectWorkspace(dataset, workspaceEntries, activeRole),
-    [dataset, workspaceEntries, activeRole]);
 
-  const scopedDataset = React.useMemo(() => scopeDataset(viewDataset, classFilter), [viewDataset, classFilter]);
-  const sidebarCounts = React.useMemo(() => {
-    const countsDataset=activeView==='home'||activeView==='governance'?viewDataset:scopedDataset;
-    const kpis = computeKpis(countsDataset, 'ALL', activeRole, getTodayIso());
-    const studentsWithSupport = new Set(countsDataset.supportPlans.filter(p=>p.status!=='concluido').map((p) => p.studentId));
-    const councilNoSupport = countsDataset.students.filter(
-      (s) => s.councilAlert && !studentsWithSupport.has(s.id)
-    ).length;
+  const today = getTodayIso();
+  const viewDataset = useMemo(() => projectWorkspace(dataset, workspaceEntries, activeRole), [dataset, workspaceEntries, activeRole]);
+  const scopedDataset = useMemo(() => scopeDataset(viewDataset, classFilter), [viewDataset, classFilter]);
+  const currentUserUid = authUser?.uid ?? `local_${activeRole}`;
+  const coverage = useMemo(() => computeCoverage(viewDataset, activeRole, today, contactTarget, currentUserUid),
+    [viewDataset, activeRole, today, contactTarget, currentUserUid]);
+  const sidebarCounts = useMemo(() => {
+    const active = viewDataset.students.filter(s => s.status === 'ativo');
+    const supported = new Set(viewDataset.supportPlans.filter(p => p.status !== 'concluido').map(p => p.studentId));
     return {
-      totalStudents: kpis.totalStudents,
-      projectsAttention: kpis.projectsAtRiskOrUnthemed,
-      radarPending: kpis.overdueFollowUps + councilNoSupport,
+      overdue: countFollowUps(makeFollowUpRows(viewDataset, activeRole)).late,
+      students: viewDataset.students.length,
+      council: active.filter(s => s.councilAlert && !supported.has(s.id)).length,
     };
-  }, [viewDataset, scopedDataset, activeRole, activeView]);
+  }, [viewDataset, activeRole]);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
-    window.setTimeout(() => {
-      setToastMessage((curr) => (curr === msg ? null : curr));
-    }, 3200);
+    window.setTimeout(() => setToastMessage(curr => (curr === msg ? null : curr)), 4000);
   }, []);
 
-  // Private base is encrypted at rest locally and decrypted only for the active session. Never send student data to the cloud or a role simulator.
+  // A base privada fica cifrada neste navegador e só é decifrada na sessão ativa. Nunca enviar dados de estudantes para a nuvem.
   const currentUserName = privateLinkMode ? 'Sessão de apresentação da coordenação' : authUser ? authUser.displayName || 'Equipe escolar' : isPrivate ? 'Sessão local (sem autenticação)' :
-    (activeRole === 'coordenacao'
-      ? 'Coord. Patrícia Duarte'
-      : activeRole === 'mentor'
-        ? 'Prof. Henrique Bastos'
-        : activeRole === 'professor'
-          ? 'Profa. Carla Rezende'
-          : 'Equipe de Eventos');
+    (activeRole === 'coordenacao' ? 'Coord. Patrícia Duarte' : activeRole === 'mentor' ? 'Prof. Henrique Bastos' : activeRole === 'professor' ? 'Profa. Carla Rezende' : 'Equipe de Eventos');
 
-  const currentUserUid = authUser?.uid ?? `local_${activeRole}`;
+  const appendAudit = useCallback((action: string, targetType: string, targetId: string, details: string) => {
+    const entry: AuditLog = {
+      id: `aud_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      actorUid: currentUserUid, actorName: currentUserName, actorRole: activeRole,
+      action, targetType, targetId, details, timestamp: nowFormatted(),
+    };
+    setDataset(prev => ({ ...prev, auditLogs: [entry, ...prev.auditLogs] }));
+  }, [activeRole, currentUserName, currentUserUid]);
 
-  const appendAudit = useCallback(
-    (action: string, targetType: string, targetId: string, details: string) => {
-      const entry: AuditLog = {
-        id: `aud_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        actorUid: currentUserUid,
-        actorName: currentUserName,
-        actorRole: activeRole,
-        action,
-        targetType,
-        targetId,
-        details,
-        timestamp: nowFormatted(),
-      };
-      setDataset((prev) => ({
-        ...prev,
-        auditLogs: [entry, ...prev.auditLogs],
-      }));
-
-    },
-    [activeRole, currentUserName, currentUserUid]
-  );
+  const resetNavigation = (view: ActiveView = 'home') => {
+    setActiveView(view); setClassFilter('ALL'); setClassFocus('all'); setClassTab('grid');
+    setSelectedStudentId(null); setOpenRecordOnStudent(false); setReportStudentId(''); setQuickRecord({ open: false }); setRegistrationOpen(false);
+  };
 
   const handleChangeRole = (role: StaffRole) => {
     if (isPrivate || authUser || authLoading) return;
     setActiveRole(role);
-    setSelectedStudentId(null); setDrawerOpenNewRecord(false); setQuickModalOpen(false); setReportStudentId(null);
-    setClassFilter('ALL');
-    if (!presentationMode && role !== 'apoio_eventos') { setActiveView('home'); setDirectoryOpen(false); }
+    resetNavigation(role === 'apoio_eventos' ? 'dietary' : 'home');
     if (presentationMode) setPresentationStep(null);
-    if (presentationMode && role !== 'coordenacao' && activeView === 'governance') setActiveView('dashboard');
-    if (role === 'apoio_eventos') {
-      setSelectedStudentId(null);
-      setDrawerOpenNewRecord(false);
-      setQuickModalOpen(false);
-      if (activeView !== 'dashboard') {
-        setActiveView('dashboard');
-      }
-    }
     showToast(`Visão alterada para: ${ROLE_LABELS[role]}`);
   };
 
   const resetInstitutional = useCallback(() => {
     setAuthUser(null);
-    setDataset(generateSeedDataset2026());
+    setDataset(demoDataset());
     setActiveRole('coordenacao'); setActiveView('home'); setClassFilter('ALL');
-    setWorkspaceEntries([]); setSelectedStudentId(null); setReportStudentId(null); setQuickModalOpen(false);
+    setWorkspaceEntries([]); setSelectedStudentId(null); setReportStudentId(''); setQuickRecord({ open: false });
   }, []);
   const handleSignIn = async () => {
     if (!firebaseEnabled || isPrivate || vaultBusy || authLoading) return;
     setAuthLoading(true);
     try {
       const user = await signInWithGoogleStaff();
-      const {role} = await getStaffSession();
+      const { role } = await getStaffSession();
       const next = await fetchInstitutionalDataset();
       if (auth?.currentUser?.uid !== user.uid) throw new Error('Sessão mudou.');
-      setDataset(next); setAuthUser(user); setActiveRole(role); setActiveView(role==='apoio_eventos'?'dashboard':'home');
-      setClassFilter('ALL'); setSelectedStudentId(null); setReportStudentId(null); setQuickModalOpen(false);
-      setWorkspaceEntries([]);setPendingFile(null);setVaultPassword('');setVaultConfirmation('');setVaultError('');
+      setDataset(next); setAuthUser(user); setActiveRole(role);
+      resetNavigation(role === 'apoio_eventos' ? 'dietary' : 'home');
+      setWorkspaceEntries([]); setVaultError('');
       showToast('Sessão institucional iniciada.');
     } catch {
-      await signOutStaff().catch(()=>undefined);
+      await signOutStaff().catch(() => undefined);
       showToast('Não foi possível validar a sessão institucional e carregar os registros.');
-    } finally {setAuthLoading(false);}
+    } finally { setAuthLoading(false); }
   };
   useEffect(() => {
-    if(!auth||!authUser)return;
-    return onAuthStateChanged(auth,user=>{
-      if(user?.uid!==authUser.uid) resetInstitutional();
-    });
-  },[authUser,resetInstitutional]);
-  const runInstitutionalWrite = async (write:()=>Promise<void>) => {
+    if (!auth || !authUser) return;
+    return onAuthStateChanged(auth, user => { if (user?.uid !== authUser.uid) resetInstitutional(); });
+  }, [authUser, resetInstitutional]);
+  const runInstitutionalWrite = async (write: () => Promise<void>) => {
     const uid = authUser?.uid;
-    if (!uid || auth?.currentUser?.uid!==uid) return;
-    try {
-      await write();
-    } catch {
-      showToast('O servidor não confirmou a gravação. Nenhuma alteração foi aplicada nesta tela.');
-      return;
-    }
+    if (!uid || auth?.currentUser?.uid !== uid) return;
+    try { await write(); } catch { showToast('O servidor não confirmou a gravação. Nenhuma alteração foi aplicada nesta tela.'); return; }
     try {
       const next = await fetchInstitutionalDataset();
-      if (auth.currentUser?.uid===uid) setDataset(next);
+      if (auth.currentUser?.uid === uid) setDataset(next);
       showToast('Gravação confirmada pelo servidor.');
-    } catch {showToast('Gravação confirmada, mas o recarregamento falhou. Entre novamente para atualizar a tela.');}
+    } catch { showToast('Gravação confirmada, mas o recarregamento falhou. Entre novamente para atualizar a tela.'); }
   };
-  const activatePrivate = (imported:HubDataset, entries:WorkspaceEntry[], password:string) => {
-    setDirectoryOpen(false); setDataset(imported); setActiveRole('coordenacao'); setActiveView('home'); setClassFilter('ALL'); setSelectedStudentId(null); setQuickModalOpen(false); setReportStudentId(null); setWorkspaceEntries(entries);
-    setSavedSnapshot({dataset:imported,entries}); setSessionPassword(password); setVaultPassword(''); setVaultConfirmation(''); setPendingFile(null); setVaultError('');
+
+  const activatePrivate = (imported: HubDataset, entries: WorkspaceEntry[], password: string) => {
+    setDataset(imported); setActiveRole('coordenacao'); resetNavigation('home'); setWorkspaceEntries(entries);
+    setSavedSnapshot({ dataset: imported, entries }); setSessionPassword(password); setVaultError('');
   };
-  const handlePrivateImport = async () => {
-    if(!pendingFile||vaultBusy||vaultExists!==false||authUser||authLoading)return;
-    if(vaultPassword.length<12||vaultPassword!==vaultConfirmation){setVaultError('Use uma senha de pelo menos 12 caracteres e confirme-a.');return;}
-    setVaultBusy(true);setVaultError('');
+  const handlePrivateImport = async (file: File, password: string) => {
+    if (vaultBusy || vaultExists !== false || authUser || authLoading) return;
+    setVaultBusy(true); setVaultError('');
     try {
-      if(await hasPrivateVault())throw new Error('Já existe uma base salva. Desbloqueie-a ou remova-a antes de importar outra.');
-      const imported=await readPrivateBase(pendingFile);
-      await writePrivateVault({dataset:imported,entries:[]},vaultPassword,true);
-      setVaultExists(true);activatePrivate(imported,[],vaultPassword);
+      if (await hasPrivateVault()) throw new Error('Já existe uma base salva. Desbloqueie-a ou remova-a antes de importar outra.');
+      const imported = await readPrivateBase(file);
+      await writePrivateVault({ dataset: imported, entries: [] }, password, true);
+      setVaultExists(true); activatePrivate(imported, [], password);
       showToast(`${imported.students.length} cadastros reais carregados e base cifrada salva neste navegador.`);
-    } catch(e){setVaultError(e instanceof Error?e.message:'Falha ao salvar a base.');}finally{setVaultBusy(false);}
+    } catch (e) { setVaultError(e instanceof Error ? e.message : 'Falha ao salvar a base.'); } finally { setVaultBusy(false); }
   };
-  const unlockPrivate = async () => {
-    if(vaultBusy||authUser||authLoading)return;
-    setVaultBusy(true);setVaultError('');
-    try { const snapshot=await openPrivateVault(vaultPassword);activatePrivate(snapshot.dataset,snapshot.entries,vaultPassword);showToast('Base real desbloqueada.');}
-    catch(e){setVaultError(e instanceof Error?e.message:'Falha ao abrir o cofre.');}finally{setVaultBusy(false);}
+  const unlockPrivate = async (password: string) => {
+    if (vaultBusy || authUser || authLoading) return;
+    setVaultBusy(true); setVaultError('');
+    try { const snapshot = await openPrivateVault(password); activatePrivate(snapshot.dataset, snapshot.entries, password); showToast('Base real desbloqueada.'); }
+    catch (e) { setVaultError(e instanceof Error ? e.message : 'Falha ao abrir o cofre.'); } finally { setVaultBusy(false); }
   };
   const savePrivate = async () => {
-    if(!isPrivate||vaultBusy||!sessionPassword)return;
-    setVaultBusy(true);setVaultError('');
-    try { const snapshot={dataset,entries:workspaceEntries}; await writePrivateVault(snapshot,sessionPassword);setSavedSnapshot(snapshot);showToast('Base e registros salvos no cofre local.');}
-    catch(e){setVaultError(e instanceof Error?e.message:'Falha ao salvar.');}finally{setVaultBusy(false);}
+    if (!isPrivate || vaultBusy || !sessionPassword) return;
+    setVaultBusy(true); setVaultError('');
+    try { const snapshot = { dataset, entries: workspaceEntries }; await writePrivateVault(snapshot, sessionPassword); setSavedSnapshot(snapshot); showToast('Base e registros salvos no cofre local.'); }
+    catch (e) { setVaultError(e instanceof Error ? e.message : 'Falha ao salvar.'); } finally { setVaultBusy(false); }
   };
-  const clearPrivateBase = () => {
+  const lockPrivate = () => {
     if (dirty && !window.confirm('Bloquear a base local? Alterações desde o último salvamento serão perdidas.')) return;
-    setSavedSnapshot(null); setDataset(generateSeedDataset2026()); setWorkspaceEntries([]); setSelectedStudentId(null); setQuickModalOpen(false); setReportStudentId(null); setActiveView('home'); setClassFilter('ALL');setSessionPassword('');setVaultPassword('');setVaultConfirmation('');setVaultError('');
+    setSavedSnapshot(null); setDataset(demoDataset()); setWorkspaceEntries([]); resetNavigation('home'); setSessionPassword(''); setVaultError('');
   };
   const deletePrivate = async () => {
-    if(!window.confirm('Remover a cópia local cifrada e todos os registros nela salvos? Mantenha seu arquivo original.'))return;
-    try{await removePrivateVault();setVaultExists(false);setVaultPassword('');setVaultConfirmation('');setVaultError('');setPendingFile(null);}
-    catch(e){setVaultError('Não foi possível remover o cofre local.');}
+    if (!window.confirm('Remover a cópia local cifrada e todos os registros nela salvos? Mantenha seu arquivo original.')) return;
+    try { await removePrivateVault(); setVaultExists(false); setVaultError(''); }
+    catch { setVaultError('Não foi possível remover o cofre local.'); }
   };
-  const handleSignOut = () => { resetInstitutional(); void signOutStaff().catch(()=>showToast('Dados ocultados, mas não foi possível confirmar a saída do Google.')); };
+  const handleSignOut = () => { resetInstitutional(); void signOutStaff().catch(() => showToast('Dados ocultados, mas não foi possível confirmar a saída do Google.')); };
 
-  const handleStudentRegistration = (rows:StudentRow[],source:'manual'|'batch'):string|null => {
-    if(authUser||authLoading||activeRole!=='coordenacao')return 'Cadastro indisponível neste perfil.';
+  const handleStudentRegistration = (rows: StudentRow[], source: 'manual' | 'batch'): string | null => {
+    if (authUser || authLoading || !canRegisterStudents(activeRole)) return 'Cadastro indisponível neste perfil.';
     try {
-      const next=addStudentRows(dataset,rows,source,activeRole);
+      const next = addStudentRows(dataset, rows, source, activeRole);
       setDataset(next);
-      appendAudit('CADASTRO_ESTUDANTES','student','registration',rows.length+' cadastro(s) por '+source);
-      setClassFilter('ALL');setSelectedStudentId(null);
+      appendAudit('CADASTRO_ESTUDANTES', 'student', 'registration', rows.length + ' cadastro(s) por ' + source);
       return null;
-    } catch(err){return err instanceof Error?err.message:'Não foi possível cadastrar.';}
+    } catch (err) { return err instanceof Error ? err.message : 'Não foi possível cadastrar.'; }
   };
 
   const handleCreateTimelineRecord = (input: Omit<TimelineRecord, 'id'>) => {
     const newId = `tl_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     const created: TimelineRecord = { id: newId, ...input };
-    const student = dataset.students.find((s) => s.id === input.studentId);
-    if (authUser) { if (student) void runInstitutionalWrite(()=>persistTimelineRecord(student,created)); return; }
-
-    setDataset((prev) => ({
-      ...prev,
-      timelineRecords: [created, ...prev.timelineRecords],
-    }));
-
-
-
-    appendAudit(
-      'NOVO_REGISTRO_TIMELINE',
-      'timeline_record',
-      newId,
-      `Registro (${input.category}) adicionado para ${student?.fullName || input.studentId} [sigilo: ${input.visibilityLevel}].`
-    );
-    showToast('Registro salvo na linha do tempo.');
+    const student = dataset.students.find(s => s.id === input.studentId);
+    if (authUser) { if (student) void runInstitutionalWrite(() => persistTimelineRecord(student, created)); return; }
+    setDataset(prev => ({ ...prev, timelineRecords: [created, ...prev.timelineRecords] }));
+    appendAudit('NOVO_REGISTRO_TIMELINE', 'timeline_record', newId,
+      `Registro (${input.category}) adicionado para ${student?.fullName || input.studentId} [sigilo: ${input.visibilityLevel}].`);
+    showToast(`Registro salvo${student ? ' para ' + student.fullName : ''}.${isPrivate ? ' Salve as alterações no cofre.' : ''}`);
   };
 
-  const handleDocumentCheck = (input:DocCheckInput) => {
-    if(authUser||authLoading||activeRole!=='coordenacao')return;
-    const link=dataset.legacyLinks.find(row=>row.id===input.linkId);
-    const student=dataset.students.find(row=>row.id===link?.studentId);
-    if(!link||!student)return;
+  const handleDocumentCheck = (input: DocCheckInput) => {
+    if (authUser || authLoading || activeRole !== 'coordenacao') return;
+    const link = dataset.legacyLinks.find(row => row.id === input.linkId);
+    const student = dataset.students.find(row => row.id === link?.studentId);
+    if (!link || !student) return;
     try {
-      const entry=makeDocCheck(input,link,student.academicYear,getTodayIso());
-      setWorkspaceEntries(prev=>[...prev.filter(row=>row.moduleId!==DOC_CHECK_MODULE||row.values.linkId!==link.id),...(entry?[entry]:[])]);
-      appendAudit('RESULTADO_MANUAL_ACESSO','document_check',link.id,entry?'Resultado manual atualizado.':'Resultado manual removido.');
-      showToast(isPrivate?'Resultado registrado. Salve as alterações no cofre.':'Resultado simulado, somente nesta sessão.');
-    } catch {showToast('Não foi possível registrar este resultado.');}
+      const entry = makeDocCheck(input, link, student.academicYear, getTodayIso());
+      setWorkspaceEntries(prev => [...prev.filter(row => row.moduleId !== DOC_CHECK_MODULE || row.values.linkId !== link.id), ...(entry ? [entry] : [])]);
+      appendAudit('RESULTADO_MANUAL_ACESSO', 'document_check', link.id, entry ? 'Resultado manual atualizado.' : 'Resultado manual removido.');
+      showToast(isPrivate ? 'Resultado registrado. Salve as alterações no cofre.' : 'Resultado simulado, somente nesta sessão.');
+    } catch { showToast('Não foi possível registrar este resultado.'); }
   };
 
-  const handleSaveCouncilDecision = (draft:CouncilDecisionDraft,recordId?:string) => {
-    if(authUser||authLoading||activeRole!=='coordenacao') return 'Registro não permitido neste perfil.';
-    const student=viewDataset.students.find(s=>s.id===draft.studentId);
-    const id=recordId ? workspaceId(recordId) : undefined;
-    const existing=id ? workspaceEntries.find(e=>e.id===id) : undefined;
-    if(!student||student.status!=='ativo'||(recordId&&!existing)|| (existing&&existing.year!==student.academicYear)) return 'Estudante ou decisão indisponível.';
+  const handleSaveCouncilDecision = (draft: CouncilDecisionDraft, recordId?: string) => {
+    if (authUser || authLoading || activeRole !== 'coordenacao') return 'Registro não permitido neste perfil.';
+    const student = viewDataset.students.find(s => s.id === draft.studentId);
+    const id = recordId ? workspaceId(recordId) : undefined;
+    const existing = id ? workspaceEntries.find(e => e.id === id) : undefined;
+    if (!student || student.status !== 'ativo' || (recordId && !existing) || (existing && existing.year !== student.academicYear)) return 'Estudante ou decisão indisponível.';
     try {
-      const entry=makeCouncilEntry(draft,{id:existing?.id??crypto.randomUUID(),year:student.academicYear,author:currentUserName,existing});
-      setWorkspaceEntries(prev=>existing?prev.map(e=>e.id===entry.id?entry:e):[...prev,entry]);
-      appendAudit(existing?'DECISAO_CONSELHO_EDITADA':'DECISAO_CONSELHO_CRIADA','workspace',entry.id,'Decisão pedagógica de conselho.');
-      showToast(existing?'Decisão atualizada no Caderno e na pauta.':'Decisão registrada no Caderno e na pauta.');
-    } catch(error) {return error instanceof Error?error.message:'Não foi possível registrar a decisão.';}
+      const entry = makeCouncilEntry(draft, { id: existing?.id ?? crypto.randomUUID(), year: student.academicYear, author: currentUserName, existing });
+      setWorkspaceEntries(prev => existing ? prev.map(e => e.id === entry.id ? entry : e) : [...prev, entry]);
+      appendAudit(existing ? 'DECISAO_CONSELHO_EDITADA' : 'DECISAO_CONSELHO_CRIADA', 'workspace', entry.id, 'Decisão pedagógica de conselho.');
+      showToast(existing ? 'Decisão atualizada na pauta e nos próximos passos.' : 'Decisão registrada na pauta e nos próximos passos.');
+    } catch (error) { return error instanceof Error ? error.message : 'Não foi possível registrar a decisão.'; }
   };
 
   const handleResolveFollowUp = (recordId: string) => {
     if (authUser) {
-      const row=dataset.timelineRecords.find(r=>r.id===recordId);
-      const student=dataset.students.find(s=>s.id===row?.studentId);
-      if (row&&student) void runInstitutionalWrite(()=>persistTimelineRecord(student,{...row,followUpStatus:'resolvido'},false));
+      const row = dataset.timelineRecords.find(r => r.id === recordId);
+      const student = dataset.students.find(s => s.id === row?.studentId);
+      if (row && student) void runInstitutionalWrite(() => persistTimelineRecord(student, { ...row, followUpStatus: 'resolvido' }, false));
       return;
     }
     const entryId = workspaceId(recordId);
     if (entryId) {
-      const entry=workspaceEntries.find(e=>e.id===entryId);
-      if(!entry || entry.status==='Encerrado' || (entry.values.councilActionVersion==='1'&&activeRole!=='coordenacao'))return;
-      setWorkspaceEntries(prev=>prev.map(e=>e.id===entryId?{...e,status:e.moduleId==='council'?'Encerrado':'Resolvido',updatedAt:new Date().toISOString()}:e));
-      appendAudit('ENCAMINHAMENTO_RESOLVIDO','workspace',entryId,'Encaminhamento marcado como resolvido.');
-      showToast('Encaminhamento marcado como resolvido.');
+      const entry = workspaceEntries.find(e => e.id === entryId);
+      if (!entry || entry.status === 'Encerrado' || (entry.values.councilActionVersion === '1' && activeRole !== 'coordenacao')) return;
+      setWorkspaceEntries(prev => prev.map(e => e.id === entryId ? { ...e, status: e.moduleId === 'council' ? 'Encerrado' : 'Resolvido', updatedAt: new Date().toISOString() } : e));
+      appendAudit('ENCAMINHAMENTO_RESOLVIDO', 'workspace', entryId, 'Encaminhamento marcado como resolvido.');
+      showToast('Próximo passo concluído.');
       return;
     }
-    setDataset((prev) => ({
-      ...prev,
-      timelineRecords: prev.timelineRecords.map((r) =>
-        r.id === recordId ? { ...r, followUpStatus: 'resolvido' } : r
-      ),
-    }));
-    appendAudit(
-      'ENCAMINHAMENTO_RESOLVIDO',
-      'timeline_record',
-      recordId,
-      'Encaminhamento marcado como resolvido.'
-    );
-    showToast('Encaminhamento marcado como resolvido.');
+    setDataset(prev => ({ ...prev, timelineRecords: prev.timelineRecords.map(r => r.id === recordId ? { ...r, followUpStatus: 'resolvido' } : r) }));
+    appendAudit('ENCAMINHAMENTO_RESOLVIDO', 'timeline_record', recordId, 'Encaminhamento marcado como resolvido.');
+    showToast('Próximo passo concluído.');
   };
+  const canResolve = (record: TimelineRecord) => activeRole !== 'professor' && activeRole !== 'apoio_eventos' && (!record.councilDecision || activeRole === 'coordenacao');
 
   const handleUpdateMilestoneStatus = (milestoneId: string, stageStatus: MilestoneStatus) => {
     if (authUser) {
-      const row=dataset.milestones.find(r=>r.id===milestoneId);
-      const student=dataset.students.find(s=>s.id===row?.studentId);
-      if (row&&student) void runInstitutionalWrite(()=>persistMilestoneUpdate(student,{...row,stageStatus}));
+      const row = dataset.milestones.find(r => r.id === milestoneId);
+      const student = dataset.students.find(s => s.id === row?.studentId);
+      if (row && student) void runInstitutionalWrite(() => persistMilestoneUpdate(student, { ...row, stageStatus }));
       return;
     }
-    if (workspaceId(milestoneId)) {
-      showToast('Edite esta etapa em Gestão V2 para manter os detalhes do projeto.');
-      return;
-    }
-
-    setDataset((prev) => {
-      const nextMilestones = prev.milestones.map((m) => {
-        if (m.id === milestoneId) {
-          return {...m,stageStatus};
-        }
-        return m;
-      });
-      return { ...prev, milestones: nextMilestones };
-    });
-
-
-
-    appendAudit(
-      'ATUALIZACAO_PROJETO',
-      'academic_milestone',
-      milestoneId,
-      `Etapa atualizada para "${MILESTONE_STATUS_LABELS[stageStatus]}".`
-    );
+    if (workspaceId(milestoneId)) { showToast('Edite esta etapa em Registros detalhados para manter os detalhes do projeto.'); return; }
+    setDataset(prev => ({ ...prev, milestones: prev.milestones.map(m => m.id === milestoneId ? { ...m, stageStatus } : m) }));
+    appendAudit('ATUALIZACAO_PROJETO', 'academic_milestone', milestoneId, `Etapa atualizada para "${MILESTONE_STATUS_LABELS[stageStatus]}".`);
     showToast(`Projeto atualizado para: ${MILESTONE_STATUS_LABELS[stageStatus]}`);
   };
 
   const handleUpdateSupportStatus = (planId: string, status: SupportStatus) => {
     if (authUser) {
-      const row=dataset.supportPlans.find(r=>r.id===planId);
-      const student=dataset.students.find(s=>s.id===row?.studentId);
-      if (row&&student) void runInstitutionalWrite(()=>persistSupportUpdate(student,{...row,status}));
+      const row = dataset.supportPlans.find(r => r.id === planId);
+      const student = dataset.students.find(s => s.id === row?.studentId);
+      if (row && student) void runInstitutionalWrite(() => persistSupportUpdate(student, { ...row, status }));
       return;
     }
-    const entryId=workspaceId(planId);
-    if(entryId){
-      if(status==='nao_frequenta'){showToast('Registre a ausência em Sessões e frequência.');return;}
-      setWorkspaceEntries(prev=>prev.map(e=>e.id===entryId?{...e,status:status==='concluido'?'Encerrado':status==='voluntario'?'Voluntário':'Convocado',updatedAt:new Date().toISOString()}:e));
-      appendAudit('ATUALIZACAO_APOIO','workspace',entryId,'Status do apoio atualizado.');
+    const entryId = workspaceId(planId);
+    if (entryId) {
+      if (status === 'nao_frequenta') { showToast('Registre a ausência em Sessões e frequência.'); return; }
+      setWorkspaceEntries(prev => prev.map(e => e.id === entryId ? { ...e, status: status === 'concluido' ? 'Encerrado' : status === 'voluntario' ? 'Voluntário' : 'Convocado', updatedAt: new Date().toISOString() } : e));
+      appendAudit('ATUALIZACAO_APOIO', 'workspace', entryId, 'Status do apoio atualizado.');
       return;
     }
-
-    setDataset((prev) => {
-      const nextPlans = prev.supportPlans.map((p) => {
-        if (p.id === planId) {
-          return {...p,status};
-        }
-        return p;
-      });
-      return { ...prev, supportPlans: nextPlans };
-    });
-
-
-
-    appendAudit(
-      'ATUALIZACAO_APOIO',
-      'support_plan',
-      planId,
-      `Status do apoio atualizado para "${SUPPORT_STATUS_LABELS[status]}".`
-    );
+    setDataset(prev => ({ ...prev, supportPlans: prev.supportPlans.map(p => p.id === planId ? { ...p, status } : p) }));
+    appendAudit('ATUALIZACAO_APOIO', 'support_plan', planId, `Status do apoio atualizado para "${SUPPORT_STATUS_LABELS[status]}".`);
     showToast(`Apoio atualizado: ${SUPPORT_STATUS_LABELS[status]}`);
   };
 
   const handleConvokeSupport = (student: Student, subject: string) => {
     const newId = crypto.randomUUID();
     if (authUser) {
-      void runInstitutionalWrite(()=>persistSupportUpdate(student,{id:newId,studentId:student.id,classCode:student.classCode,subject,status:'convocado',attendanceRate:0,hasPei:false},true));
+      void runInstitutionalWrite(() => persistSupportUpdate(student, { id: newId, studentId: student.id, classCode: student.classCode, subject, status: 'convocado', attendanceRate: 0, hasPei: false }, true));
       return;
     }
-    setWorkspaceEntries(prev=>[...prev,{
-      id:newId,moduleId:'support',studentId:student.id,year:student.academicYear,
-      title:`Apoio em ${subject}`,status:'Convocado',updatedAt:new Date().toISOString(),
-      values:{subject,owner:currentUserName,reason:'Acompanhamento indicado pelo Conselho de Classe.',family:'Não informado'},
+    setWorkspaceEntries(prev => [...prev, {
+      id: newId, moduleId: 'support', studentId: student.id, year: student.academicYear,
+      title: `Apoio em ${subject}`, status: 'Convocado', updatedAt: new Date().toISOString(),
+      values: { subject, owner: currentUserName, reason: 'Acompanhamento indicado pelo Conselho de Classe.', family: 'Não informado' },
     }]);
-
-    appendAudit(
-      'CONVOCACAO_APOIO',
-      'support_plan',
-      newId,
-      `${student.fullName} convocado(a) para apoio de ${subject} via Radar Pedagógico.`
-    );
+    appendAudit('CONVOCACAO_APOIO', 'support_plan', newId, `${student.fullName} convocado(a) para apoio de ${subject} pelo Conselho.`);
     showToast(`${student.fullName} convocado(a) para apoio em ${subject}.`);
   };
 
-  const selectedStudent = selectedStudentId
-    ? viewDataset.students.find((s) => s.id === selectedStudentId) || null
-    : null;
+  // ── Navegação ────────────────────────────────────────────────
+  const selectView = (view: ActiveView) => {
+    if (presentationMode) setPresentationStep(null);
+    if (view === 'student') { setSelectedStudentId(null); setOpenRecordOnStudent(false); }
+    if (view === 'home') { setClassFocus('all'); }
+    setActiveView(view); scrollTop();
+  };
+  const rememberRecent = (id: string) => setRecentIds(prev => [id, ...prev.filter(x => x !== id)].slice(0, 6));
+  const openStudent = (student: Student, newRecord = false) => {
+    if (activeView !== 'student' || !selectedStudentId) setReturnView(activeView);
+    setSelectedStudentId(student.id); setOpenRecordOnStudent(newRecord); setActiveView('student');
+    rememberRecent(student.id);
+    scrollTop();
+  };
+  const openClass = (code: ClassCode | 'ALL', focus: ClassFocus = 'all') => {
+    setClassFilter(code); setClassFocus(focus); setClassTab('grid'); setActiveView('classes'); scrollTop();
+  };
+  const openFamilyReport = (studentId: string) => {
+    if (presentationMode) setPresentationStep(null);
+    setReportStudentId(studentId); setActiveView('reports'); scrollTop();
+  };
+  const goToVault = () => {
+    if (presentationMode || authUser) return;
+    if (activeRole !== 'coordenacao') setActiveRole('coordenacao');
+    setAdminTab('data'); setActiveView('admin'); scrollTop();
+  };
 
   const goToPresentationStep = (step: PresentationStep) => {
-    setPresentationStep(step); setClassFilter('ALL'); setDirectoryOpen(false); setActiveRole('coordenacao');
-    setSelectedStudentId(step==='ficha' ? 'demo-student-1' : null);
-    setDrawerOpenNewRecord(false); setQuickModalOpen(false); setMobileMenuOpen(false);
-    setReportStudentId(null);
-    setActiveView(step==='radar'||step==='conselho' ? 'radar' : 'dashboard');
+    setPresentationStep(step); setActiveRole('coordenacao'); setMobileMenuOpen(false); setQuickRecord({ open: false });
+    setClassFocus('all'); setClassTab('grid'); setOpenRecordOnStudent(false); setReportStudentId('');
+    if (step === 'inicio') { setClassFilter('ALL'); setSelectedStudentId(null); setActiveView('home'); }
+    if (step === 'ficha') { setClassFilter('ALL'); setReturnView('home'); setSelectedStudentId('demo-student-1'); setActiveView('student'); }
+    if (step === 'turma') { setClassFilter('ALL'); setSelectedStudentId(null); setActiveView('classes'); }
+    if (step === 'conselho') { setClassFilter('2MIN1'); setSelectedStudentId(null); setActiveView('council'); }
+    scrollTop();
   };
   const restartPresentation = () => {
     if (!window.confirm('Reiniciar a demonstração? Os registros de teste desta sessão serão descartados.')) return;
-    setDataset(createPresentationDataset()); setWorkspaceEntries([]); setClassFilter('ALL'); setToastMessage(null);
-    goToPresentationStep('caderno');
+    setDataset(createPresentationDataset()); setWorkspaceEntries([]); setToastMessage(null);
+    goToPresentationStep('inicio');
   };
 
   const canCreateRecords = getAllowedTimelineCategoriesForRole(activeRole).length > 0;
+  const eventsOnly = activeRole === 'apoio_eventos';
+  const view: ActiveView = eventsOnly ? 'dietary' : activeView === 'admin' && activeRole !== 'coordenacao' ? 'home' : activeView === 'dietary' ? 'home' : activeView;
+  const selectedStudent = selectedStudentId ? viewDataset.students.find(s => s.id === selectedStudentId) ?? null : null;
+  const classmates = useMemo(() => selectedStudent
+    ? viewDataset.students.filter(s => s.classCode === selectedStudent.classCode).sort((a, b) => a.fullName.localeCompare(b.fullName, 'pt-BR'))
+    : [], [viewDataset.students, selectedStudent]);
+  const recentStudents = recentIds.map(id => viewDataset.students.find(s => s.id === id)).filter((s): s is Student => Boolean(s));
+  const saveNotice = isPrivate ? 'Depois de salvar o registro, use "Salvar alterações" para gravá-lo no cofre.' : privateLinkMode ? 'Nesta sessão por convite, o registro não é salvo ao encerrar.' : undefined;
+  const workspaceAvailable = !authUser && !eventsOnly;
+  const quickStudent = quickRecord.studentId ? viewDataset.students.find(s => s.id === quickRecord.studentId) : undefined;
+
+  const modePill = {
+    demo: 'Demonstração · dados fictícios', presentation: 'Apresentação · dados fictícios', local: 'Base real · cofre local',
+    invite: 'Base real · convite restrito', institutional: 'Sessão institucional',
+  }[dataMode];
 
   return (
-    <div className={`mentoria-shell min-h-screen flex text-slate-900 ${authUser?'institutional-shell':''}`}>
-      <Sidebar
-        activeView={activeView}
-        onSelectView={(view)=>{if(view==='home')setClassFilter('ALL');setDirectoryOpen(view==='dashboard'&&!presentationMode);setActiveView(view);setReportStudentId(null);if(presentationMode)setPresentationStep(null);}}
-        activeRole={activeRole}
-        onChangeRole={handleChangeRole}
-        counts={sidebarCounts}
-        privateMode={isPrivate}
-        presentationMode={presentationMode}
-        authUser={authUser}
-        authLoading={authLoading}
-        onSignIn={()=>void handleSignIn()}
-        canSignIn={firebaseEnabled && !isPrivate && !vaultBusy}
-        onSignOut={handleSignOut}
-        mobileOpen={mobileMenuOpen}
-        onCloseMobile={() => setMobileMenuOpen(false)}
-      />
+    <div className={`app-shell ${authUser ? 'institutional-shell' : ''}`}>
+      <Sidebar activeView={view} onSelectView={selectView} activeRole={activeRole} onChangeRole={handleChangeRole}
+        counts={sidebarCounts} studentName={view === 'student' ? selectedStudent?.fullName : undefined}
+        privateMode={isPrivate} presentationMode={presentationMode} authUser={authUser} authLoading={authLoading}
+        onSignIn={() => void handleSignIn()} canSignIn={firebaseEnabled && !isPrivate && !vaultBusy} onSignOut={handleSignOut}
+        mobileOpen={mobileMenuOpen} onCloseMobile={() => setMobileMenuOpen(false)} />
 
-      <div className="flex-1 flex flex-col min-w-0">
-        {/* Clean Single-Row Top Header */}
-        <header className="mentoria-top h-16 border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-4 sticky top-0 z-30 no-print">
-          <div className="flex items-center gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(true)}
-              aria-label="Abrir menu lateral"
-              className="lg:hidden p-2 -ml-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
-            <div className="min-w-0">
-              <p className="text-xs font-medium text-slate-500 truncate">
-                {VIEW_BREADCRUMBS[activeView]}{activeView==='dashboard'&&directoryOpen?' · Lista de estudantes':''}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-4 shrink-0">
-            <span className="hidden sm:inline text-xs text-slate-500 whitespace-nowrap">
-              {ROLE_LABELS[activeRole]}
-            </span>
-
-            {canCreateRecords && activeView!=='home' && (
-              <button
-                type="button"
-                onClick={() => setQuickModalOpen(true)}
-                className="mentoria-top-action inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white rounded-lg transition-colors whitespace-nowrap shrink-0"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                Novo Registro
-              </button>
-            )}
+      <div className="app-main">
+        <header className="topbar no-print">
+          <button type="button" onClick={() => setMobileMenuOpen(true)} aria-label="Abrir menu lateral" className="icon-btn topbar-menu"><Menu size={20} aria-hidden="true" /></button>
+          <p className="topbar-title">{VIEW_TITLES[view]}{view === 'student' && selectedStudent ? ' · ' + selectedStudent.fullName : ''}</p>
+          <div className="topbar-actions">
+            <span className="mode-pill" data-mode={dataMode}>{modePill}</span>
+            {dataMode === 'local' && <>
+              {dirty && <span role="status" className="dirty-flag">Alterações não salvas</span>}
+              <button type="button" className="btn btn-primary btn-sm" disabled={vaultBusy || !dirty} onClick={() => void savePrivate()}><Save size={15} aria-hidden="true" /> Salvar alterações</button>
+              <button type="button" className="btn btn-secondary btn-sm" disabled={vaultBusy} onClick={lockPrivate}><Lock size={15} aria-hidden="true" /> Bloquear base</button>
+            </>}
+            {dataMode === 'invite' && onCloseLink && <button type="button" className="btn btn-secondary btn-sm" onClick={onCloseLink}>Encerrar sessão privada</button>}
+            {dataMode === 'demo' && vaultExists !== null && <button type="button" className="btn btn-secondary btn-sm" onClick={goToVault}>{vaultExists ? 'Desbloquear base real' : 'Usar base real'}</button>}
+            {canCreateRecords && view !== 'home' && view !== 'student' && <button type="button" className="btn btn-primary btn-sm topbar-record" onClick={() => setQuickRecord({ open: true })}><Plus size={15} aria-hidden="true" /> <span className="btn-label">Novo registro</span></button>}
           </div>
         </header>
 
-        {presentationMode && <PresentationGuide step={presentationStep} onStep={goToPresentationStep} onReset={restartPresentation}/>}
-        {privateLinkMode && <section className="vault-shelf no-print px-4 sm:px-6 py-2 text-xs flex flex-wrap items-center gap-3">
-          <span className="flex-1 font-medium">Base real • convite restrito • alterações apenas nesta sessão, sem sincronização nem salvamento.</span>
-          <button className="rounded border border-amber-500 px-3 py-2" type="button" onClick={onCloseLink}>Encerrar sessão privada</button>
-        </section>}
-        {!privateLinkMode && !presentationMode && !authUser && <section className="vault-shelf no-print px-4 sm:px-6 py-2 text-xs space-y-3">
-          <div className="flex flex-wrap items-center gap-3"><span className="flex-1">{isPrivate?'Base real desbloqueada • Cofre local neste navegador. Salve as alterações antes de fechar. Sem sincronização ou autenticação institucional.':vaultExists?'Base real salva neste navegador. Digite a senha para abrir os dados.':'Demonstração · somente dados fictícios'}</span>
-          {isPrivate&&<><button type="button" disabled={vaultBusy||!dirty} className="rounded bg-blue-700 text-white px-3 py-2" onClick={()=>void savePrivate()}>Salvar alterações</button><button type="button" disabled={vaultBusy} className="rounded border border-amber-500 px-3 py-2" onClick={clearPrivateBase}>Bloquear base</button></>}
-          </div>
-          {dirty&&<p role="status" className="font-semibold">Alterações não salvas</p>}
-          {!isPrivate&&<details className="vault-controls"><summary>{vaultExists?'Desbloquear cofre local':'Opções do cofre local'}</summary>
-          {!authLoading&&vaultExists!==null&&<form onSubmit={e=>{e.preventDefault();void(vaultExists?unlockPrivate():handlePrivateImport());}} className="flex flex-wrap items-end gap-2">
-            {!vaultExists&&<label className="flex flex-col gap-1">Base real (JSON)<input type="file" accept=".json,application/json" required onChange={e=>setPendingFile(e.target.files?.[0]??null)} className="max-w-xs"/></label>}
-            <label className="flex flex-col gap-1">Senha do cofre<input type="password" required minLength={vaultExists?1:12} autoComplete={vaultExists?'current-password':'new-password'} value={vaultPassword} onChange={e=>setVaultPassword(e.target.value)} className="rounded border px-2 py-2 bg-white"/></label>
-            {!vaultExists&&<label className="flex flex-col gap-1">Confirmar senha<input type="password" required minLength={12} autoComplete="new-password" value={vaultConfirmation} onChange={e=>setVaultConfirmation(e.target.value)} className="rounded border px-2 py-2 bg-white"/></label>}
-            <button type="submit" disabled={vaultBusy} className="rounded bg-blue-700 text-white px-3 py-2 font-medium disabled:opacity-50">{vaultBusy?'Processando...':vaultExists?'Desbloquear base real':'Importar e salvar base real'}</button>
-            {vaultExists&&<button type="button" disabled={vaultBusy} className="underline px-2 py-2" onClick={()=>void deletePrivate()}>Remover cópia local</button>}
-          </form>}
-          <p>Use senha forte e guarde-a em local seguro. O cofre não é sincronizado; limpar os dados do site pode apagá-lo. Não envie o JSON ao chat do AI Studio.</p></details>}
-          {vaultError&&<p role="alert" className="text-red-800">{vaultError}</p>}
-        </section>}
-        {authUser && <p className="px-6 py-2 text-xs bg-blue-50 no-print">Sessão institucional · cofre e Gestão V2 ficam separados. Sinalizações sensíveis não são incluídas nos indicadores gerais.</p>}
-        {/* Inline Feedback Banner */}
-        {toastMessage && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="bg-slate-900 text-white px-6 py-2.5 text-xs font-medium flex items-center justify-between no-print"
-          >
-            <span>{toastMessage}</span>
-            <button
-              type="button"
-              onClick={() => setToastMessage(null)}
-              className="text-slate-300 hover:text-white ml-4"
-            >
-              Fechar
-            </button>
-          </div>
-        )}
+        {presentationMode && <PresentationGuide step={presentationStep} onStep={goToPresentationStep} onReset={restartPresentation} />}
+        {vaultError && view !== 'admin' && <p role="alert" className="notice notice-danger no-print app-alert">{vaultError}</p>}
 
-        {/* Main Workspace Canvas */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
-          {activeView==='home' && activeRole!=='apoio_eventos' && <ClassHome dataset={viewDataset}
-            onClass={code=>{setClassFilter(code);setDirectoryOpen(true);setActiveView('dashboard');}}
-            onStudent={student=>{setClassFilter(student.classCode);setDirectoryOpen(true);setActiveView('dashboard');setSelectedStudentId(student.id);setDrawerOpenNewRecord(false);}}
-            onNotebook={()=>{setClassFilter('ALL');setDirectoryOpen(false);setActiveView('dashboard');}}
-            onReports={()=>{setClassFilter('ALL');setReportStudentId(null);setActiveView('reports');}}/>}
-          {activeView!=='home'&&activeView!=='governance'&&activeRole!=='apoio_eventos'&&!presentationMode&&<div className="class-context no-print">
-            <button type="button" onClick={()=>{setClassFilter('ALL');setActiveView('home');}}><Home size={16}/> Início</button>
-            <label>Turma <select value={classFilter} onChange={e=>{setClassFilter(e.target.value as ClassCode|'ALL');setReportStudentId(null);setSelectedStudentId(null);}}>
-              <option value="ALL">Todas as turmas</option>
-              {viewDataset.classes.map(c=><option key={c.code} value={c.code}>{c.code==='SEM_TURMA'?'Sem turma':c.code}</option>)}
-            </select></label>
-            {activeView==='dashboard'&&<div className="class-context-tabs"><button type="button" aria-pressed={directoryOpen} onClick={()=>setDirectoryOpen(true)}>Estudantes</button><button type="button" aria-pressed={!directoryOpen} onClick={()=>setDirectoryOpen(false)}>Caderno de orientação</button></div>}
-          </div>}
-          {activeView === 'dashboard' && authUser && activeRole==='apoio_eventos' && <InstitutionalExport role={activeRole} students={dataset.students} />}
-          {activeView === 'dashboard' && activeRole !== 'apoio_eventos' && !directoryOpen && (
-            <OrientationNotebook key={activeRole+'-'+classFilter+'-'+(authUser?.uid??(isPrivate?'local':'demo'))}
-              dataset={scopedDataset} role={activeRole} mode={authUser?'institutional':isPrivate?'local':'demo'}
-              onDirectory={()=>{setClassFilter('ALL');setDirectoryOpen(true);}}
-              onOpenStudent={(student,newRecord)=>{setDrawerOpenNewRecord(Boolean(newRecord));setSelectedStudentId(student.id);}} />
-          )}
-          {activeView === 'dashboard' && !(authUser && activeRole==='apoio_eventos') && (activeRole==='apoio_eventos' || directoryOpen) && (
-            <>
-            {presentationMode&&activeRole!=='apoio_eventos' && <button type="button" className="notebook-secondary mb-5" onClick={()=>setDirectoryOpen(false)}>← Voltar ao caderno</button>}
-            {activeRole==='coordenacao'&&!authUser&&!authLoading&&<StudentRegistration students={dataset.students} classFilter={classFilter} mode={privateLinkMode?'invite':isPrivate?'vault':'demo'} onRegister={handleStudentRegistration}/>}
-            <DashboardView
-              compact={!presentationMode&&activeRole!=='apoio_eventos'}
-              dataset={viewDataset}
-              activeRole={activeRole}
-              classFilter={classFilter}
-              onClassFilterChange={setClassFilter}
-              onSelectStudent={(student) => {
-                setDrawerOpenNewRecord(false);
-                setSelectedStudentId(student.id);
-              }}
-              onQuickLogStudent={(student) => {
-                setDrawerOpenNewRecord(true);
-                setSelectedStudentId(student.id);
-              }}
-              onJumpToKanban={() => setActiveView('kanban')}
-              onJumpToRadar={() => setActiveView('radar')}
-            />
-            </>
-          )}
+        <main className="app-content" id="conteudo">
+          {view === 'dietary' && (authUser ? <InstitutionalExport role={activeRole} students={dataset.students} /> : <DietaryView dataset={viewDataset} role={activeRole} />)}
 
-          {activeView === 'kanban' && activeRole !== 'apoio_eventos' && (
-            <KanbanView
-              dataset={viewDataset}
-              selectedClass={classFilter}
-              onClassChange={setClassFilter}
-              activeRole={activeRole}
-              onUpdateMilestoneStatus={handleUpdateMilestoneStatus}
-              onSelectStudent={(student) => {
-                setDrawerOpenNewRecord(false);
-                setSelectedStudentId(student.id);
-              }}
-            />
-          )}
+          {view === 'home' && <HomeView dataset={viewDataset} role={activeRole} today={today} mode={homeMode} coverage={coverage} target={contactTarget}
+            currentUserName={currentUserName} canRecord={canCreateRecords}
+            onOpenStudent={student => openStudent(student)} onOpenClass={(code, focus) => openClass(code, focus)}
+            onOpenCouncil={() => selectView('council')} onNewRecord={() => setQuickRecord({ open: true })}
+            onResolve={record => handleResolveFollowUp(record.id)} canResolve={canResolve} />}
 
-          {(activeView === 'radar'||activeView==='reports') && activeRole !== 'apoio_eventos' && (
-            <RadarReportsView
-              key={activeRole+'-'+classFilter+'-'+activeView+'-'+(presentationStep??'')}
-              dataset={viewDataset}
-              scope={classFilter}
-              section={presentationMode?'both':activeView==='reports'?'reports':'radar'}
-              onOpenReports={()=>{setReportStudentId(null);setActiveView('reports');}}
-              activeRole={activeRole}
-              currentUserUid={currentUserUid}
-              initialReportStudentId={reportStudentId}
-              guideMode={presentationMode && presentationStep==='conselho' ? 'council' : undefined}
-              institutionalMode={Boolean(authUser)}
-              onSelectStudent={(student) => {
-                setDrawerOpenNewRecord(false);
-                setSelectedStudentId(student.id);
-              }}
-              onResolveFollowUp={handleResolveFollowUp}
-              onConvokeSupport={handleConvokeSupport}
-              onSaveCouncilDecision={handleSaveCouncilDecision}
-              onLogReportExport={(label, targetId) =>
-                appendAudit('EXPORTACAO_RELATORIO', 'report', targetId, label)
-              }
-            />
-          )}
+          {view === 'classes' && <ClassesView dataset={viewDataset} classFilter={classFilter} onClassFilterChange={code => { setClassFilter(code); }}
+            role={activeRole} today={today} coverage={coverage} target={contactTarget} onTargetChange={setContactTarget}
+            focus={classFocus} onFocusChange={setClassFocus} tab={classTab} onTabChange={setClassTab}
+            canRecord={canCreateRecords} canRegister={canRegisterStudents(activeRole) && !authUser && !authLoading} sourceMode={dataset.sourceMode}
+            onOpenStudent={student => openStudent(student)} onRecord={student => setQuickRecord({ open: true, studentId: student.id })}
+            onRegister={() => setRegistrationOpen(true)} onUpdateMilestoneStatus={handleUpdateMilestoneStatus}
+            records={workspaceAvailable ? <WorkspaceV2 key={classFilter + '-' + activeRole} privateMode={isPrivate} linkMode={privateLinkMode}
+              students={scopedDataset.students} role={activeRole} entries={workspaceEntries} onChange={setWorkspaceEntries} /> : undefined} />}
 
-          {activeView === 'workspace' && !authUser && activeRole !== 'apoio_eventos' && (
-            <WorkspaceV2 key={classFilter+'-'+activeRole} privateMode={isPrivate} linkMode={privateLinkMode} students={scopedDataset.students} role={activeRole} entries={workspaceEntries} onChange={setWorkspaceEntries} />
-          )}
-          {activeView === 'governance' && activeRole === 'coordenacao' && (
-            <GovernanceEtlView
-              key={authUser?'institucional':'local'}
-              institutionalMode={Boolean(authUser)}
-              entries={workspaceEntries}
-              onCheck={handleDocumentCheck}
-              dataset={viewDataset}
-              activeRole={activeRole}
-              onChangeRole={handleChangeRole}
-            />
-          )}
+          {view === 'student' && (selectedStudent
+            ? <StudentPage key={selectedStudent.id + '-' + activeRole} student={selectedStudent} dataset={viewDataset} coverage={coverage.get(selectedStudent.id)}
+              today={today} classmates={classmates} activeRole={activeRole} currentUserName={currentUserName} currentUserUid={currentUserUid}
+              backLabel={BACK_LABELS[returnView] ?? 'Voltar'} openNewRecordInitially={openRecordOnStudent} saveNotice={saveNotice}
+              workspace={workspaceAvailable ? { entries: workspaceEntries, onChange: setWorkspaceEntries, privateMode: isPrivate, linkMode: privateLinkMode, students: viewDataset.students } : undefined}
+              onBack={() => { if (returnView === 'student') setSelectedStudentId(null); setActiveView(returnView); scrollTop(); }}
+              onNavigate={student => { setSelectedStudentId(student.id); setOpenRecordOnStudent(false); rememberRecent(student.id); scrollTop(); }}
+              onCreateTimelineRecord={handleCreateTimelineRecord} onResolveFollowUp={handleResolveFollowUp}
+              onUpdateMilestoneStatus={handleUpdateMilestoneStatus} onUpdateSupportStatus={handleUpdateSupportStatus}
+              onRequestPei={authUser ? fetchInstitutionalPei : undefined}
+              onAuditSensitiveView={(stu, targetType, details) => appendAudit('CONSULTA_DADO_SENSIVEL', targetType, stu.id, details)}
+              onOpenFamilyReport={openFamilyReport} />
+            : <StudentPicker dataset={viewDataset} recent={recentStudents} onOpen={student => openStudent(student)} />)}
+
+          {view === 'council' && <CouncilView dataset={viewDataset} classFilter={classFilter} onClassFilterChange={setClassFilter} role={activeRole} today={today}
+            institutional={Boolean(authUser)} onOpenStudent={student => openStudent(student)} onConvokeSupport={handleConvokeSupport}
+            onSaveCouncilDecision={handleSaveCouncilDecision} onResolveFollowUp={handleResolveFollowUp}
+            onLogReportExport={(label, targetId) => appendAudit('EXPORTACAO_RELATORIO', 'report', targetId, label)} />}
+
+          {view === 'reports' && <ReportsView dataset={viewDataset} fullDataset={viewDataset} scope="ALL" role={activeRole} today={today}
+            institutional={Boolean(authUser)} studentId={reportStudentId} onStudentChange={setReportStudentId}
+            onLogReportExport={(label, targetId) => appendAudit('EXPORTACAO_RELATORIO', 'report', targetId, label)} />}
+
+          {view === 'admin' && <AdminView tab={adminTab} onTab={setAdminTab} dataMode={dataMode} dataset={viewDataset} role={activeRole}
+            classFilter={classFilter} entries={workspaceEntries} roleLocked={isPrivate || Boolean(authUser) || authLoading}
+            onRegister={handleStudentRegistration} onCheck={handleDocumentCheck} onChangeRole={handleChangeRole}
+            vault={{ exists: vaultExists, busy: vaultBusy, error: vaultError, dirty, onImport: (file, password) => void handlePrivateImport(file, password),
+              onUnlock: password => void unlockPrivate(password), onDelete: () => void deletePrivate(), onSave: () => void savePrivate(), onLock: lockPrivate, onCloseInvite: onCloseLink }} />}
         </main>
       </div>
 
-      {/* 360° Student Side Drawer */}
-      <StudentDrawer360
-        key={selectedStudentId??'closed'}
-        student={selectedStudent}
-        openNewRecordInitially={drawerOpenNewRecord}
-        dataset={viewDataset}
-        activeRole={activeRole}
-        currentUserName={currentUserName}
-        currentUserUid={currentUserUid}
-        onClose={() => {
-          setSelectedStudentId(null);
-          setDrawerOpenNewRecord(false);
-        }}
-        onCreateTimelineRecord={handleCreateTimelineRecord}
-        onResolveFollowUp={handleResolveFollowUp}
-        onUpdateMilestoneStatus={handleUpdateMilestoneStatus}
-        onUpdateSupportStatus={handleUpdateSupportStatus}
-        onRequestPei={authUser ? fetchInstitutionalPei : undefined}
-        onAuditSensitiveView={(stu, targetType, details) =>
-          appendAudit('CONSULTA_DADO_SENSIVEL', targetType, stu.id, details)
-        }
-        onOpenFamilyReport={(studentId) => {
-          if (presentationMode) setPresentationStep(null);
-          setReportStudentId(studentId);
-          setSelectedStudentId(null);
-          setDrawerOpenNewRecord(false);
-          setClassFilter(viewDataset.students.find(s=>s.id===studentId)?.classCode??'ALL');
-          setActiveView('reports');
-        }}
-      />
+      {toastMessage && <div role="status" aria-live="polite" className="toast no-print">
+        <span>{toastMessage}</span>
+        <button type="button" className="icon-btn" aria-label="Fechar aviso" onClick={() => setToastMessage(null)}><X size={16} aria-hidden="true" /></button>
+      </div>}
 
-      {/* Global Quick Timeline Entry Modal */}
-      <QuickRecordModal
-        open={quickModalOpen}
-        students={scopedDataset.students}
-        activeRole={activeRole}
-        currentUserName={currentUserName}
-        currentUserUid={currentUserUid}
-        onClose={() => setQuickModalOpen(false)}
-        onCreateTimelineRecord={handleCreateTimelineRecord}
-      />
+      <QuickRecordModal open={quickRecord.open} students={quickStudent ? viewDataset.students : (view === 'classes' ? scopedDataset : viewDataset).students.filter(s => s.status === 'ativo')}
+        student={quickStudent} activeRole={activeRole} currentUserName={currentUserName} currentUserUid={currentUserUid} saveNotice={saveNotice}
+        onClose={() => setQuickRecord({ open: false })} onCreateTimelineRecord={handleCreateTimelineRecord} />
+
+      <Dialog open={registrationOpen} title="Cadastrar estudante" size="lg" onClose={() => setRegistrationOpen(false)}
+        description="Um por vez ou por planilha do modelo.">
+        <StudentRegistration students={dataset.students} classFilter={classFilter} mode={privateLinkMode ? 'invite' : isPrivate ? 'vault' : 'demo'}
+          onRegister={handleStudentRegistration} onDone={() => setRegistrationOpen(false)} />
+      </Dialog>
     </div>
   );
 }
@@ -720,7 +503,7 @@ function AppShell({initialPrivateDataset,onCloseLink}:{initialPrivateDataset?:Hu
 export default function App() {
   return (
     <ErrorBoundary>
-      {privateLinkMode?<PrivateLinkGate>{(dataset,close)=><AppShell initialPrivateDataset={dataset} onCloseLink={close}/>}</PrivateLinkGate>:<AppShell />}
+      {privateLinkMode ? <PrivateLinkGate>{(dataset, close) => <AppShell initialPrivateDataset={dataset} onCloseLink={close} />}</PrivateLinkGate> : <AppShell />}
     </ErrorBoundary>
   );
 }

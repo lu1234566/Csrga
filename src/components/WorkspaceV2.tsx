@@ -113,7 +113,7 @@ export function WorkspaceV2({privateMode=false,linkMode=false,students,role,entr
   }
   const groups=Array.from(new Set(allowed.map(m=>m.group)));
   return <section className="stack workspace" aria-label="Registros detalhados">
-    {!compact&&<header className="page-head"><div className="min-w-0"><p className="page-kicker">Administração</p><h2 className="section-title">Registros detalhados</h2><p className="page-description">{linkMode ? 'Base real por convite. Alterações valem somente nesta sessão.' : privateMode ? 'Base real no cofre local. Salve as alterações no topo.' : 'Demonstração: registros fictícios, perdidos ao recarregar.'} Os registros do ano letivo aparecem também na ficha e nos painéis.</p></div></header>}
+    {!compact&&<header className="page-head"><div className="min-w-0"><h2 className="section-title">Registros detalhados</h2><p className="page-description">{linkMode ? 'Base real por convite. Alterações valem somente nesta sessão.' : privateMode ? 'Base real no cofre local. Salve as alterações no topo.' : 'Demonstração: registros fictícios, perdidos ao recarregar.'} Os registros do ano letivo aparecem também na ficha e nos painéis.</p></div></header>}
     {compact&&<p className="field-hint">Matrículas, reuniões, apoios, PEI, projetos IB, college e atividades deste estudante. Reuniões marcadas como “Realizada” contam como último contato.</p>}
     {!compact&&<div className="stat-row stat-row-sm">{[['Ano letivo',year],['Registros acessíveis',scoped.length],['Prazos vencidos',late]].map(([label,value])=><div key={label} className="stat stat-static"><span className="stat-value">{value}</span><span className="stat-label">{label}</span></div>)}</div>}
     <div className="workspace-layout">

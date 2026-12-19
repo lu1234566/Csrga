@@ -7,7 +7,7 @@ As referências existentes no arquivo de importação podem agora ter transcriç
 2. Obtenha o texto de cada documento pela conta institucional autorizada, sem ampliar as permissões dos documentos. O arquivo de leitura JSONL contém um array por linha, com objetos `id`, `status` (read/error), `title` e `paragraphs` (objetos com campo text). O arquivo de IDs é um array dos IDs distintos constantes nas planilhas.
 3. Gere **novos** arquivos usando `python scripts/link_private_documents.py BASE.json LEITURAS.jsonl IDS.json --checked-at AAAA-MM-DD --output BASE_NOVA.json --isolation REVISAO.json`. Use caminhos privados fora do Git. A segunda saída contém os documentos sem atribuição segura e deve ser protegida separadamente.
 4. Abra a versão local atualizada (localhost) e importe a nova base no cofre. Preserve qualquer cofre existente antes de importar outro.
-5. Abra Ficha 360 → Documentos. O texto bruto recebe indicação de associação e datas citadas. Para exportação, use relatório integral da coordenação em localhost. O relatório familiar continua exigindo revisão e seleção de registros pedagógicos; raw Docs não são inclusos.
+5. Abra a ficha do estudante → Documentos. O texto bruto recebe indicação de associação e datas citadas. Para exportação, use relatório integral da coordenação em localhost. O relatório familiar continua exigindo revisão e seleção de registros pedagógicos; raw Docs não são inclusos.
 
 ## Segurança e limites
 - Não se altera o Google Drive, não se torna documento público e não se publica nenhum dado escolar. As transcrições são texto; imagens, comentários externos, histórico de revisão e anexos não foram importados.

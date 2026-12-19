@@ -84,8 +84,7 @@ export function HomeView({ dataset, role, today, mode, coverage, target, current
         onOpenStudent={onOpenStudent} onResolve={onResolve} canResolve={canResolve} />
       <div className="home-side">
         <section className="card" aria-labelledby="home-classes">
-          <div className="card-head"><div><h2 id="home-classes">Turmas</h2><p>Conversa com mentor nos últimos {target} dias.</p></div>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => onOpenClass('ALL')}>Ver todos os estudantes</button></div>
+          <div className="card-head"><div><h2 id="home-classes">Turmas</h2><p>Estudantes com conversa de mentoria nos últimos {target} dias.</p></div></div>
           <ul className="class-list">
             {dataset.classes.map(c => {
               const students = active.filter(s => s.classCode === c.code);
@@ -98,6 +97,7 @@ export function HomeView({ dataset, role, today, mode, coverage, target, current
               </button></li>;
             })}
           </ul>
+          <button type="button" className="btn btn-secondary btn-block" onClick={() => onOpenClass('ALL')}>Ver todos os estudantes</button>
         </section>
         <section className="card" aria-labelledby="home-contact">
           <div className="card-head"><div><h2 id="home-contact">Precisam de conversa</h2><p>Mais tempo sem conversa registrada com mentor.</p></div></div>

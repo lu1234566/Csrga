@@ -1,6 +1,6 @@
 # Conferência das planilhas
 
-Acesse **Governança & ETL → Conferência das planilhas**.
+Acesse **Administração → Conferência das planilhas**.
 
 - **Resumo da importação:** cadastros, e-mails, vínculos já associados e campos separados. **Imprimir resumo sem nomes** gera uma página com totais, sem nomes, e-mails, URLs, células ou valores da origem.
 - **Revisar pendências:** localiza a planilha e a célula para correção. Campos isolados ficam separados, não aparecem automaticamente no prontuário. A tela não corrige nem reatribui uma célula.

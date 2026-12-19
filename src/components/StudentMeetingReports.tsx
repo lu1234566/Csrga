@@ -15,8 +15,7 @@ interface Props {
   onLogReportExport:(title:string,targetId:string)=>void;
 }
 
-const control = 'min-w-0 max-w-full rounded border border-slate-300 bg-white px-2.5 py-2 text-sm';
-const button = 'inline-flex items-center justify-center gap-2 rounded-lg bg-[#193c35] px-3 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-45';
+const button = 'btn btn-primary';
 const fold = (value:string)=>value.normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase();
 const classLabel = (code:string)=>code==='SEM_TURMA'?'Sem turma':code;
 const audienceLabel = (audience:ReportAudience)=>audience==='source'?'integral':audience==='staff'?'interno':'familia';
@@ -91,30 +90,64 @@ export function StudentMeetingReports({dataset,role,student,scope='ALL',mode='bo
       if(run.current===job)run.current=null;
     }
   }
+  const batchBody = <>
+    <fieldset disabled={busy} className="stack">
+      <legend className="sr-only">Configurar lote</legend>
+      <label className="toolbar-field">Quem entra no lote
+        <select value={batchType} onChange={e=>{setBatchType(e.target.value as 'class'|'selected');setStatus('');setError('');}}>
+          <option value="class">Estudantes ativos de uma turma</option>
+          <option value="selected">Apenas os estudantes que eu marcar</option>
+        </select>
+      </label>
+      {batchType==='class' ? <label className="toolbar-field">Turma para exportação
+        <select value={batchClass} onChange={e=>setBatchClass(e.target.value as Student['classCode'])}>
+          {classList.map(code=><option key={code} value={code}>{classLabel(code)}</option>)}
+        </select>
+      </label> : <div className="space-y-2">
+        <label className="toolbar-field">Buscar estudante para o lote
+          <input type="search" value={search} onChange={e=>setSearch(e.target.value)}/>
+        </label>
+        <div className="max-h-48 overflow-auto">
+          {matching.map(s=><label key={s.id} className="min-w-0 flex items-start gap-2 py-1.5 text-xs">
+            <input type="checkbox" checked={selected.includes(s.id)} onChange={e=>setSelected(e.target.checked?[...selected,s.id]:selected.filter(id=>id!==s.id))}/>
+            <span>{s.fullName} · {classLabel(s.classCode)}{s.status==='transferido'?' · Transferido':''}</span>
+          </label>)}
+          {!matching.length&&<p className="text-xs">Nenhum estudante corresponde à busca.</p>}
+        </div>
+      </div>}
+      <p className="field-hint">
+        {visibleBatch.length} {visibleBatch.length===1?'estudante':'estudantes'} · um PDF por pessoa, em pastas por turma.
+        {safeAudience==='family'?' O lote para família não inclui registros narrativos: revise-os individualmente antes de entregar.':''}
+      </p>
+      <button type="button" className={button} disabled={badRange||busy||!visibleBatch.length} onClick={()=>void exportReport(true)}>
+        <FolderDown size={16} aria-hidden="true"/> Baixar pasta (ZIP)
+      </button>
+    </fieldset>
+  </>;
   return <>
-    <div className="report-settings px-4 sm:px-5 py-5 border-b border-slate-200 bg-[#f7f5ed] space-y-5 no-print">
-      <fieldset disabled={busy} className="space-y-3">
-        <legend className="font-semibold text-[#193c35]">Preparar a reunião</legend>
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="grid gap-1 text-xs font-medium">Destino do relatório
-            <select className={control} value={safeAudience} onChange={e=>{setAudience(e.target.value as ReportAudience);setStatus('');setError('');}}>
+    <div className="report-settings stack no-print">
+      <fieldset disabled={busy} className="stack">
+        <legend className="section-title">Preparar a reunião</legend>
+        <div className="toolbar">
+          <label className="toolbar-field">Destino do relatório
+            <select value={safeAudience} onChange={e=>{setAudience(e.target.value as ReportAudience);setStatus('');setError('');}}>
               <option value="family">Família · pauta revisada</option>
               {canUseStaffReport(role)&&<option value="staff">Coordenação · uso interno</option>}
               {sourceAllowed&&<option value="source">Coordenação · integral com as planilhas</option>}
             </select>
           </label>
-          <label className="grid gap-1 text-xs font-medium">Histórico a partir de
-            <input aria-invalid={badRange} className={control} type="date" value={period.from} onChange={e=>setPeriod({...period,from:e.target.value})}/>
+          <label className="toolbar-field">Histórico a partir de
+            <input aria-invalid={badRange} type="date" value={period.from} onChange={e=>setPeriod({...period,from:e.target.value})}/>
           </label>
-          <label className="grid gap-1 text-xs font-medium">Histórico até
-            <input aria-invalid={badRange} className={control} type="date" value={period.to} onChange={e=>setPeriod({...period,to:e.target.value})}/>
+          <label className="toolbar-field">Histórico até
+            <input aria-invalid={badRange} type="date" value={period.to} onChange={e=>setPeriod({...period,to:e.target.value})}/>
           </label>
         </div>
-        <p className="text-xs text-slate-700">{explain(safeAudience)} O período limita o histórico; encaminhamentos selecionados em aberto continuam visíveis.</p>
-        {privateMode&&canUseStaffReport(role)&&!sourceAllowed&&<p className="text-xs text-slate-700">O anexo integral exige o aplicativo local (localhost) e uma base nova com a separação de pendências.</p>}
-        {badRange&&<p role="alert" className="text-xs font-semibold text-red-800">O início do período deve ser anterior ou igual ao fim.</p>}
-        {mode!=='batch'&&safeAudience==='family'&&<details className="rounded border border-slate-200 bg-white p-3 text-xs">
-          <summary className="cursor-pointer font-semibold">Revisar registros para a família ({reviewed.length} selecionados)</summary>
+        <p className="field-hint">{explain(safeAudience)} O período limita o histórico; encaminhamentos selecionados em aberto continuam visíveis.</p>
+        {privateMode&&canUseStaffReport(role)&&!sourceAllowed&&<p className="field-hint">O anexo integral exige o aplicativo local (localhost) e uma base nova com a separação de pendências.</p>}
+        {badRange&&<p role="alert" className="field-error">O início do período deve ser anterior ou igual ao fim.</p>}
+        {mode!=='batch'&&safeAudience==='family'&&<details className="form-fieldset">
+          <summary>Revisar registros para a família ({reviewed.length} selecionados)</summary>
           {!records.length&&<p className="pt-2">Nenhum registro geral elegível.</p>}
           <div className="mt-2 max-h-60 overflow-auto divide-y divide-slate-100">
             {records.map(r=><label key={r.id} className="flex gap-2 py-2 cursor-pointer">
@@ -133,62 +166,35 @@ export function StudentMeetingReports({dataset,role,student,scope='ALL',mode='bo
         </button>}
       </fieldset>
 
-      {mode!=='single'&&canUseStaffReport(role)&&<details open={mode==='batch'?true:undefined} className="rounded-lg border border-[#d9d5c8] bg-white p-4">
-        <summary className="cursor-pointer font-semibold text-sm text-[#193c35]">Exportar uma turma ou escolher estudantes</summary>
-        <fieldset disabled={busy} className="mt-3 space-y-3">
-          <legend className="sr-only">Configurar lote</legend>
-          <label className="grid gap-1 text-xs font-medium max-w-sm">Quem entra no lote
-            <select className={control} value={batchType} onChange={e=>{setBatchType(e.target.value as 'class'|'selected');setStatus('');setError('');}}>
-              <option value="class">Estudantes ativos de uma turma</option>
-              <option value="selected">Apenas os estudantes que eu marcar</option>
-            </select>
-          </label>
-          {batchType==='class' ? <label className="grid gap-1 text-xs font-medium max-w-sm">Turma para exportação
-            <select className={control} value={batchClass} onChange={e=>setBatchClass(e.target.value as Student['classCode'])}>
-              {classList.map(code=><option key={code} value={code}>{classLabel(code)}</option>)}
-            </select>
-          </label> : <div className="space-y-2">
-            <label className="grid gap-1 text-xs font-medium max-w-sm">Buscar estudante para o lote
-              <input className={control} value={search} onChange={e=>setSearch(e.target.value)}/>
-            </label>
-            <div className="max-h-48 overflow-auto">
-              {matching.map(s=><label key={s.id} className="min-w-0 flex items-start gap-2 py-1.5 text-xs">
-                <input type="checkbox" checked={selected.includes(s.id)} onChange={e=>setSelected(e.target.checked?[...selected,s.id]:selected.filter(id=>id!==s.id))}/>
-                <span>{s.fullName} · {classLabel(s.classCode)}{s.status==='transferido'?' · Transferido':''}</span>
-              </label>)}
-              {!matching.length&&<p className="text-xs">Nenhum estudante corresponde à busca.</p>}
-            </div>
-          </div>}
-          <p className="text-xs text-slate-700">
-            {visibleBatch.length} {visibleBatch.length===1?'estudante':'estudantes'} · um PDF por pessoa, em pastas por turma.
-            {safeAudience==='family'?' O lote para família não inclui registros narrativos: revise-os individualmente antes de entregar.':''}
-          </p>
-          <button type="button" className={button} disabled={badRange||busy||!visibleBatch.length} onClick={()=>void exportReport(true)}>
-            <FolderDown size={16} aria-hidden="true"/> Baixar pasta (ZIP)
-          </button>
-        </fieldset>
+      {mode==='both'&&canUseStaffReport(role)&&<details className="form-fieldset">
+        <summary>Exportar uma turma ou escolher estudantes</summary>
+        {batchBody}
       </details>}
-      {privateMode&&<p className="text-xs font-medium text-[#79432b]">Os arquivos baixados ficam fora do cofre e sem senha. Guarde-os em local autorizado.</p>}
-      {status&&<p role="status" className="text-xs font-medium text-emerald-800">{status}</p>}
-      {error&&<p role="alert" className="text-xs font-semibold text-red-800">{error}</p>}
+      {mode==='batch'&&canUseStaffReport(role)&&<section className="form-fieldset" aria-labelledby="batch-title">
+        <h3 id="batch-title" className="section-title">Exportar uma turma ou escolher estudantes</h3>
+        {batchBody}
+      </section>}
+      {privateMode&&<p className="notice">Os arquivos baixados ficam fora do cofre e sem senha. Guarde-os em local autorizado.</p>}
+      {status&&<p role="status" className="notice notice-ok">{status}</p>}
+      {error&&<p role="alert" className="field-error">{error}</p>}
     </div>
-    {mode!=='batch'&&!badRange&&<article className="report-preview px-4 py-6 sm:px-8 space-y-5" aria-label="Prévia do relatório individual">
+    {mode!=='batch'&&!badRange&&<article className="report-preview stack" aria-label="Prévia do relatório individual">
       <header className="border-b border-slate-200 pb-4">
         <img src="/brand/positivo-internacional.jpg" alt="Colégio Positivo Internacional" className="w-16 h-16 object-contain mb-3" />
-        <p className="text-xs font-semibold text-[#466457]">{report.mode}</p>
+        <p className="page-kicker">{report.mode}</p>
         <h3 className="text-2xl font-semibold mt-1">{report.name}</h3>
         <p className="text-sm text-slate-700">{report.title} · {report.subtitle}</p>
         <p className="text-xs text-slate-600 mt-2">Emissão: {report.issued} · Histórico: {report.period}</p>
       </header>
       {report.sections.map(section=><section key={section.title} className="space-y-2">
-        <h4 className="text-base font-semibold text-[#193c35]">{section.title}</h4>
+        <h4 className="section-title">{section.title}</h4>
         {section.rows.length ? <dl className="space-y-2">{section.rows.map((row,i)=>
-          <div key={i} className="border-l-2 border-[#d9d5c8] pl-3 py-1 break-words">
+          <div key={i} className="border-l-2 border-slate-200 pl-3 py-1 break-words">
             <dt className="text-xs font-semibold">{row.label}</dt>
             {row.detail&&<dd className="text-sm text-slate-700 whitespace-pre-line">{row.detail}</dd>}
           </div>)}</dl> : <p className="text-sm text-slate-600">{section.empty}</p>}
       </section>)}
-      <section className="space-y-3"><h4 className="font-semibold text-[#18354f]">Assinaturas e ciência</h4><p className="text-sm">Data da reunião: ____ / ____ / ________</p><div className="grid sm:grid-cols-2 gap-8 pt-5">{(safeAudience==='family'?['Responsável pelo estudante','Representante da escola']:['Responsável pelo acompanhamento','Coordenação / orientação']).map(label=><div key={label} className="border-t border-slate-400 pt-2 text-xs">{label}</div>)}</div></section>
+      <section className="space-y-3"><h4 className="section-title">Assinaturas e ciência</h4><p className="text-sm">Data da reunião: ____ / ____ / ________</p><div className="grid sm:grid-cols-2 gap-8 pt-5">{(safeAudience==='family'?['Responsável pelo estudante','Representante da escola']:['Responsável pelo acompanhamento','Coordenação / orientação']).map(label=><div key={label} className="border-t border-slate-400 pt-2 text-xs">{label}</div>)}</div></section>
     </article>}
   </>;
 }

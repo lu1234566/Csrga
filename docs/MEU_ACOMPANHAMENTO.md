@@ -1,9 +1,9 @@
-# Meu acompanhamento
+# Próximos passos (antigo “Meu acompanhamento”)
 
-No Caderno, clique **Meu acompanhamento**. Diferentemente da fila original, que mostra o próximo passo por estudante, esta visão lista **cada encaminhamento em aberto**. Escolha um responsável, busque um estudante ou turma e filtre os prazos. As contagens refletem o responsável e a busca aplicados.
+No **Início**, o cartão **Próximos passos** lista **cada encaminhamento em aberto**, com estudante, turma, responsável e prazo. Escolha um responsável (ou **Só os meus**), busque um estudante ou turma e filtre os prazos. Os números nos botões e no topo refletem os filtros aplicados.
 
-- **Vencidos** são datas anteriores a hoje; **Próximos 7 dias** vai de amanhã até o sétimo dia, no fuso da escola.
+- **Vencidos** são datas anteriores a hoje; **Próximos 7 dias** vai de amanhã até o sétimo dia, no fuso da escola. Os indicadores do topo do Início abrem a lista já filtrada.
 - **Sem responsável** lista ações que precisam de atribuição. O autor do registro não é assumido como responsável.
-- A fila segue as regras de visibilidade do Caderno: ocorrências, restritos à coordenação, estudantes transferidos e itens concluídos não aparecem.
-- Selecione **Abrir ficha** na linha para ver o contexto. A tela não altera registros, não envia lembretes e não substitui autenticação.
+- Ocorrências, registros restritos a outro perfil, estudantes transferidos e itens concluídos não aparecem.
+- Clique no nome do estudante para abrir a ficha com o contexto, ou em **Concluir** para encerrar o item.
 - Disponível no modo de demonstração e no cofre local, sem sincronização. Na demonstração há responsáveis e prazos fictícios para testar.
