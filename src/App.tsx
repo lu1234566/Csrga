@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { Lock, Menu, Plus, Save, X } from 'lucide-react';
+import { Lock, Menu, Plus, Save, UserRound, X } from 'lucide-react';
 import { addStudentRows, canRegisterStudents, type StudentRow } from './lib/studentRegistration';
 import { privateLinkMode } from './lib/privateLink';
 import { DOC_CHECK_MODULE, makeDocCheck, type DocCheckInput } from './lib/reconciliation';
@@ -13,8 +13,11 @@ import { hasPrivateVault, writePrivateVault, openPrivateVault, removePrivateVaul
 import { scopeDataset } from './lib/classScope';
 import { computeCoverage, DEFAULT_CONTACT_TARGET } from './lib/coverage';
 import { countFollowUps, makeFollowUpRows } from './lib/followUps';
+import { activeTeam, myFollowUps, readStoredMember, storeMember } from './lib/team';
+import { initials } from './lib/text';
 import { presentationMode } from './lib/presentationMode';
 import { rebaseDemoDates } from './lib/demoDates';
+import { withDemoTeam } from './data/demoTeam';
 import {
   getAllowedTimelineCategoriesForRole, MILESTONE_STATUS_LABELS, ROLE_LABELS, SUPPORT_STATUS_LABELS,
 } from './lib/pedagogicalLogic';
@@ -36,9 +39,11 @@ import { WorkspaceV2, type WorkspaceEntry } from './components/WorkspaceV2';
 import { StudentRegistration } from './components/StudentRegistration';
 import { QuickRecordModal } from './components/QuickRecordModal';
 import { PresentationGuide, type PresentationStep } from './components/PresentationGuide';
+import { TeamPicker } from './components/TeamPicker';
+import { QuickGuide } from './components/QuickGuide';
 import { Dialog } from './components/ui';
 import type {
-  ActiveView, AuditLog, ClassCode, HubDataset, MilestoneStatus, StaffRole, Student, SupportStatus, TimelineRecord,
+  ActiveView, AuditLog, ClassCode, HubDataset, MilestoneStatus, StaffRole, Student, SupportStatus, TeamMember, TimelineRecord,
 } from './types/pedagogical';
 
 const VIEW_TITLES: Record<ActiveView, string> = {
@@ -54,9 +59,16 @@ function nowFormatted(): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-const demoDataset = () => rebaseDemoDates(generateSeedDataset2026(), getTodayIso());
+const demoDataset = () => withDemoTeam(rebaseDemoDates(generateSeedDataset2026(), getTodayIso()));
 function loadInitialDataset(): HubDataset { return presentationMode ? createPresentationDataset() : demoDataset(); }
 const scrollTop = () => window.scrollTo({ top: 0 });
+/** Pergunta "Quem está usando?" ao abrir uma base com equipe quando ninguém foi escolhido neste computador. */
+function needsWho(dataset: HubDataset, mode: string, chosen?: string) {
+  const people = activeTeam(dataset);
+  const id = chosen ?? readStoredMember(mode);
+  return people.length > 0 && !people.some(m => m.id === id);
+}
+const firstName = (name: string) => name.replace(/^(Profa?\.|Coord\.|Dra?\.)\s+/i, '').split(' ')[0];
 
 function AppShell({ initialPrivateDataset, onCloseLink }: { initialPrivateDataset?: HubDataset; onCloseLink?: () => void } = {}) {
   const [dataset, setDataset] = useState<HubDataset>(() => initialPrivateDataset ?? loadInitialDataset());
@@ -77,6 +89,11 @@ function AppShell({ initialPrivateDataset, onCloseLink }: { initialPrivateDatase
   const [registrationOpen, setRegistrationOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [homeScope, setHomeScope] = useState<'mine' | 'all'>('mine');
+  // Quem está usando: escolha por modo de dados. Só o identificador vai para o navegador; o nome fica na base.
+  const [chosenMember, setChosenMember] = useState<Partial<Record<string, string>>>({});
+  const [whoOpen, setWhoOpen] = useState(() => Boolean(initialPrivateDataset && privateLinkMode && needsWho(initialPrivateDataset, 'invite')));
 
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
@@ -90,6 +107,10 @@ function AppShell({ initialPrivateDataset, onCloseLink }: { initialPrivateDatase
   const dirty = !privateLinkMode && isPrivate && (dataset !== savedSnapshot?.dataset || workspaceEntries !== savedSnapshot?.entries);
   const dataMode: DataMode = authUser ? 'institutional' : privateLinkMode ? 'invite' : isPrivate ? 'local' : presentationMode ? 'presentation' : 'demo';
   const homeMode = dataMode === 'presentation' ? 'demo' : dataMode;
+  const team = useMemo(() => authUser ? [] : activeTeam(dataset), [authUser, dataset]);
+  const meId = chosenMember[dataMode] ?? (dataMode === 'presentation' || dataMode === 'institutional' ? '' : readStoredMember(dataMode));
+  const me: TeamMember | undefined = team.find(m => m.id === meId);
+  const scope = me ? homeScope : 'all';
 
   useEffect(() => {
     if (presentationMode || privateLinkMode) return;
@@ -116,11 +137,11 @@ function AppShell({ initialPrivateDataset, onCloseLink }: { initialPrivateDatase
     const active = viewDataset.students.filter(s => s.status === 'ativo');
     const supported = new Set(viewDataset.supportPlans.filter(p => p.status !== 'concluido').map(p => p.studentId));
     return {
-      overdue: countFollowUps(makeFollowUpRows(viewDataset, activeRole)).late,
+      overdue: countFollowUps(scope === 'mine' ? myFollowUps(makeFollowUpRows(viewDataset, activeRole), me) : makeFollowUpRows(viewDataset, activeRole)).late,
       students: viewDataset.students.length,
       council: active.filter(s => s.councilAlert && !supported.has(s.id)).length,
     };
-  }, [viewDataset, activeRole]);
+  }, [viewDataset, activeRole, scope, me]);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -128,7 +149,7 @@ function AppShell({ initialPrivateDataset, onCloseLink }: { initialPrivateDatase
   }, []);
 
   // A base privada fica cifrada neste navegador e só é decifrada na sessão ativa. Nunca enviar dados de estudantes para a nuvem.
-  const currentUserName = privateLinkMode ? 'Sessão de apresentação da coordenação' : authUser ? authUser.displayName || 'Equipe escolar' : isPrivate ? 'Sessão local (sem autenticação)' :
+  const currentUserName = authUser ? authUser.displayName || 'Equipe escolar' : me ? me.name : privateLinkMode ? 'Sessão de apresentação da coordenação' : isPrivate ? 'Sessão local (sem autenticação)' :
     (activeRole === 'coordenacao' ? 'Coord. Patrícia Duarte' : activeRole === 'mentor' ? 'Prof. Henrique Bastos' : activeRole === 'professor' ? 'Profa. Carla Rezende' : 'Equipe de Eventos');
 
   const appendAudit = useCallback((action: string, targetType: string, targetId: string, details: string) => {
@@ -194,6 +215,7 @@ function AppShell({ initialPrivateDataset, onCloseLink }: { initialPrivateDatase
   const activatePrivate = (imported: HubDataset, entries: WorkspaceEntry[], password: string) => {
     setDataset(imported); setActiveRole('coordenacao'); resetNavigation('home'); setWorkspaceEntries(entries);
     setSavedSnapshot({ dataset: imported, entries }); setSessionPassword(password); setVaultError('');
+    setHomeScope('mine'); setWhoOpen(needsWho(imported, 'local', chosenMember.local));
   };
   const handlePrivateImport = async (file: File, password: string) => {
     if (vaultBusy || vaultExists !== false || authUser || authLoading) return;
@@ -298,6 +320,43 @@ function AppShell({ initialPrivateDataset, onCloseLink }: { initialPrivateDatase
     showToast('Próximo passo concluído.');
   };
   const canResolve = (record: TimelineRecord) => activeRole !== 'professor' && activeRole !== 'apoio_eventos' && (!record.councilDecision || activeRole === 'coordenacao');
+
+  // ── Equipe e "quem está usando" ──────────────────────────────
+  const canManageTeam = activeRole === 'coordenacao' && !authUser && !authLoading;
+  const handleChooseMember = (id: string) => {
+    const member = team.find(m => m.id === id);
+    setChosenMember(prev => ({ ...prev, [dataMode]: member ? id : '' }));
+    if (dataMode !== 'presentation') storeMember(dataMode, member ? id : '');
+    setWhoOpen(false); setHomeScope('mine');
+    if (member?.classCodes.length === 1) setClassFilter(member.classCodes[0]);
+    showToast(member ? `Olá, ${firstName(member.name)}! O Início agora mostra o seu trabalho.` : 'Ninguém identificado neste computador. O Início mostra toda a coordenação.');
+  };
+  const openTeamAdmin = () => {
+    if (!canManageTeam) return;
+    setWhoOpen(false); setAdminTab('team'); setActiveView('admin'); setMobileMenuOpen(false);
+    if (presentationMode) setPresentationStep(null);
+    scrollTop();
+  };
+  const handleSaveTeam = (next: TeamMember[], message: string) => {
+    if (!canManageTeam) return;
+    setDataset(prev => ({ ...prev, team: next }));
+    appendAudit('EQUIPE_ATUALIZADA', 'team', 'team', message.split('.')[0] + '.');
+  };
+  const canAssign = (record: TimelineRecord) => Boolean(me) && canResolve(record);
+  const handleAssignFollowUp = (record: TimelineRecord) => {
+    if (!me || authUser || !canAssign(record)) return;
+    const entryId = workspaceId(record.id);
+    if (entryId) {
+      if (!workspaceEntries.some(e => e.id === entryId)) return;
+      setWorkspaceEntries(prev => prev.map(e => e.id === entryId ? { ...e, values: { ...e.values, owner: me.name }, updatedAt: new Date().toISOString() } : e));
+      appendAudit('ENCAMINHAMENTO_ASSUMIDO', 'workspace', entryId, `Próximo passo assumido por ${me.name}.`);
+    } else {
+      setDataset(prev => ({ ...prev, timelineRecords: prev.timelineRecords.map(r => r.id === record.id ? { ...r, followUpOwner: me.name } : r) }));
+      appendAudit('ENCAMINHAMENTO_ASSUMIDO', 'timeline_record', record.id, `Próximo passo assumido por ${me.name}.`);
+    }
+    showToast(`Este próximo passo agora está com você.${isPrivate ? ' Salve as alterações no cofre.' : ''}`);
+  };
+  const defaultOwner = me?.name ?? (dataMode === 'local' || dataMode === 'invite' ? '' : currentUserName);
 
   const handleUpdateMilestoneStatus = (milestoneId: string, stageStatus: MilestoneStatus) => {
     if (authUser) {
@@ -411,13 +470,18 @@ function AppShell({ initialPrivateDataset, onCloseLink }: { initialPrivateDatase
         counts={sidebarCounts} studentName={view === 'student' ? selectedStudent?.fullName : undefined}
         privateMode={isPrivate} presentationMode={presentationMode} authUser={authUser} authLoading={authLoading}
         onSignIn={() => void handleSignIn()} canSignIn={firebaseEnabled && !isPrivate && !vaultBusy} onSignOut={handleSignOut}
-        mobileOpen={mobileMenuOpen} onCloseMobile={() => setMobileMenuOpen(false)} />
+        mobileOpen={mobileMenuOpen} onCloseMobile={() => setMobileMenuOpen(false)} onOpenGuide={() => setGuideOpen(true)} />
 
       <div className="app-main">
         <header className="topbar no-print">
           <button type="button" onClick={() => setMobileMenuOpen(true)} aria-label="Abrir menu lateral" className="icon-btn topbar-menu"><Menu size={20} aria-hidden="true" /></button>
           <p className="topbar-title">{VIEW_TITLES[view]}{view === 'student' && selectedStudent ? ' · ' + selectedStudent.fullName : ''}</p>
           <div className="topbar-actions">
+            {!authUser && <button type="button" className="who-chip" onClick={() => setWhoOpen(true)}
+              aria-label={me ? `Você está como ${me.name}. Trocar pessoa` : 'Quem está usando?'}>
+              {me ? <span className="avatar avatar-sm" aria-hidden="true">{initials(me.name)}</span> : <UserRound size={16} aria-hidden="true" />}
+              <span className="who-chip-text">{me ? me.name : 'Quem está usando?'}</span>
+            </button>}
             <span className="mode-pill" data-mode={dataMode}>{modePill}</span>
             {dataMode === 'local' && <>
               {dirty && <span role="status" className="dirty-flag">Alterações não salvas</span>}
@@ -437,13 +501,14 @@ function AppShell({ initialPrivateDataset, onCloseLink }: { initialPrivateDatase
           {view === 'dietary' && (authUser ? <InstitutionalExport role={activeRole} students={dataset.students} /> : <DietaryView dataset={viewDataset} role={activeRole} />)}
 
           {view === 'home' && <HomeView dataset={viewDataset} role={activeRole} today={today} mode={homeMode} coverage={coverage} target={contactTarget}
-            currentUserName={currentUserName} canRecord={canCreateRecords}
+            currentUserName={currentUserName} canRecord={canCreateRecords} me={me} hasTeam={team.length > 0} scope={scope} onScope={setHomeScope}
+            onChooseWho={() => setWhoOpen(true)} onManageTeam={canManageTeam && (dataMode === 'local' || dataMode === 'invite') ? openTeamAdmin : undefined}
             onOpenStudent={student => openStudent(student)} onOpenClass={(code, focus) => openClass(code, focus)}
-            onOpenCouncil={() => selectView('council')} onNewRecord={() => setQuickRecord({ open: true })}
-            onResolve={record => handleResolveFollowUp(record.id)} canResolve={canResolve} />}
+            onOpenCouncil={() => selectView('council')} onOpenReports={() => selectView('reports')} onNewRecord={() => setQuickRecord({ open: true })}
+            onResolve={record => handleResolveFollowUp(record.id)} canResolve={canResolve} onAssign={handleAssignFollowUp} canAssign={canAssign} />}
 
           {view === 'classes' && <ClassesView dataset={viewDataset} classFilter={classFilter} onClassFilterChange={code => { setClassFilter(code); }}
-            role={activeRole} today={today} coverage={coverage} target={contactTarget} onTargetChange={setContactTarget}
+            role={activeRole} today={today} coverage={coverage} target={contactTarget} onTargetChange={setContactTarget} me={me}
             focus={classFocus} onFocusChange={setClassFocus} tab={classTab} onTabChange={setClassTab}
             canRecord={canCreateRecords} canRegister={canRegisterStudents(activeRole) && !authUser && !authLoading} sourceMode={dataset.sourceMode}
             onOpenStudent={student => openStudent(student)} onRecord={student => setQuickRecord({ open: true, studentId: student.id })}
@@ -453,7 +518,7 @@ function AppShell({ initialPrivateDataset, onCloseLink }: { initialPrivateDatase
 
           {view === 'student' && (selectedStudent
             ? <StudentPage key={selectedStudent.id + '-' + activeRole} student={selectedStudent} dataset={viewDataset} coverage={coverage.get(selectedStudent.id)}
-              today={today} classmates={classmates} activeRole={activeRole} currentUserName={currentUserName} currentUserUid={currentUserUid}
+              today={today} classmates={classmates} activeRole={activeRole} currentUserName={currentUserName} currentUserUid={currentUserUid} me={me} defaultOwner={defaultOwner}
               backLabel={BACK_LABELS[returnView] ?? 'Voltar'} openNewRecordInitially={openRecordOnStudent} saveNotice={saveNotice}
               workspace={workspaceAvailable ? { entries: workspaceEntries, onChange: setWorkspaceEntries, privateMode: isPrivate, linkMode: privateLinkMode, students: viewDataset.students } : undefined}
               onBack={() => { if (returnView === 'student') setSelectedStudentId(null); setActiveView(returnView); scrollTop(); }}
@@ -465,7 +530,7 @@ function AppShell({ initialPrivateDataset, onCloseLink }: { initialPrivateDatase
               onOpenFamilyReport={openFamilyReport} />
             : <StudentPicker dataset={viewDataset} recent={recentStudents} onOpen={student => openStudent(student)} />)}
 
-          {view === 'council' && <CouncilView dataset={viewDataset} classFilter={classFilter} onClassFilterChange={setClassFilter} role={activeRole} today={today}
+          {view === 'council' && <CouncilView dataset={viewDataset} classFilter={classFilter} onClassFilterChange={setClassFilter} role={activeRole} today={today} me={me}
             institutional={Boolean(authUser)} onOpenStudent={student => openStudent(student)} onConvokeSupport={handleConvokeSupport}
             onSaveCouncilDecision={handleSaveCouncilDecision} onResolveFollowUp={handleResolveFollowUp}
             onLogReportExport={(label, targetId) => appendAudit('EXPORTACAO_RELATORIO', 'report', targetId, label)} />}
@@ -477,6 +542,7 @@ function AppShell({ initialPrivateDataset, onCloseLink }: { initialPrivateDatase
           {view === 'admin' && <AdminView tab={adminTab} onTab={setAdminTab} dataMode={dataMode} dataset={viewDataset} role={activeRole}
             classFilter={classFilter} entries={workspaceEntries} roleLocked={isPrivate || Boolean(authUser) || authLoading}
             onRegister={handleStudentRegistration} onCheck={handleDocumentCheck} onChangeRole={handleChangeRole}
+            team={dataset.team ?? []} meId={me?.id} onSaveTeam={handleSaveTeam} onChooseMe={handleChooseMember}
             vault={{ exists: vaultExists, busy: vaultBusy, error: vaultError, dirty, onImport: (file, password) => void handlePrivateImport(file, password),
               onUnlock: password => void unlockPrivate(password), onDelete: () => void deletePrivate(), onSave: () => void savePrivate(), onLock: lockPrivate, onCloseInvite: onCloseLink }} />}
         </main>
@@ -489,7 +555,13 @@ function AppShell({ initialPrivateDataset, onCloseLink }: { initialPrivateDatase
 
       <QuickRecordModal open={quickRecord.open} students={quickStudent ? viewDataset.students : (view === 'classes' ? scopedDataset : viewDataset).students.filter(s => s.status === 'ativo')}
         student={quickStudent} activeRole={activeRole} currentUserName={currentUserName} currentUserUid={currentUserUid} saveNotice={saveNotice}
+        team={dataset.team} me={me} defaultOwner={defaultOwner}
         onClose={() => setQuickRecord({ open: false })} onCreateTimelineRecord={handleCreateTimelineRecord} />
+
+      <TeamPicker open={whoOpen && !authUser} team={team} me={me} canManage={canManageTeam}
+        onChoose={handleChooseMember} onClose={() => setWhoOpen(false)} onManage={openTeamAdmin} />
+      <QuickGuide open={guideOpen} onClose={() => setGuideOpen(false)} role={activeRole} canManageTeam={canManageTeam}
+        onGo={next => { setGuideOpen(false); if (next === 'team') openTeamAdmin(); else selectView(next); }} />
 
       <Dialog open={registrationOpen} title="Cadastrar estudante" size="lg" onClose={() => setRegistrationOpen(false)}
         description="Um por vez ou por planilha do modelo.">

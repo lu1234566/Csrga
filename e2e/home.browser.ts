@@ -63,7 +63,7 @@ test('início: cartões levam à turma filtrada e ao conselho', async ({ page })
 
 test('novo registro rápido valida campos e salva na linha do tempo', async ({ page }) => {
   await page.goto('/?apresentacao=1');
-  await page.getByRole('button', { name: 'Novo registro' }).first().click();
+  await page.getByRole('region', { name: 'O que você quer fazer?' }).getByRole('button', { name: /Registrar conversa ou reunião/ }).click();
   const dialog = page.getByRole('dialog', { name: 'Novo registro' });
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: 'Salvar registro' }).click();
@@ -91,7 +91,7 @@ test('novo registro rápido valida campos e salva na linha do tempo', async ({ p
   await dialog.getByRole('button', { name: 'Salvar registro' }).click();
   await expect(dialog.getByText('O prazo não pode ser anterior à data do atendimento.')).toBeVisible();
   await dialog.getByLabel('Prazo').fill(tomorrow);
-  await dialog.getByLabel('Responsável').fill('Prof. Alex Vale');
+  await dialog.getByLabel('Responsável', { exact: true }).selectOption('Prof. Alex Vale');
   await dialog.getByRole('button', { name: 'Salvar registro' }).click();
 
   await expect(dialog).toHaveCount(0);

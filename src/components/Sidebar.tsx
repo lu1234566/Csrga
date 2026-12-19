@@ -1,5 +1,5 @@
 import React from 'react';
-import { ClipboardCheck, FileText, Home, LogIn, LogOut, Settings, UserRound, Users, UtensilsCrossed, X } from 'lucide-react';
+import { ClipboardCheck, FileText, HelpCircle, Home, LogIn, LogOut, Settings, UserRound, Users, UtensilsCrossed, X } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import type { ActiveView, StaffRole } from '../types/pedagogical';
 import { ROLE_LABELS } from '../lib/pedagogicalLogic';
@@ -14,7 +14,7 @@ type Props = {
   privateMode?: boolean; presentationMode?: boolean;
   authUser: User | null; authLoading: boolean; canSignIn?: boolean;
   onSignIn: () => void; onSignOut: () => void;
-  mobileOpen: boolean; onCloseMobile: () => void;
+  mobileOpen: boolean; onCloseMobile: () => void; onOpenGuide?: () => void;
 };
 
 const ROLE_SUMMARIES: Record<StaffRole, string> = {
@@ -27,7 +27,7 @@ const ROLE_SUMMARIES: Record<StaffRole, string> = {
 type Item = { id: ActiveView; label: string; hint: string; icon: React.FC<{ size?: number; 'aria-hidden'?: boolean }>; count?: number; tone?: 'danger' };
 
 export function Sidebar({ activeView, onSelectView, activeRole, onChangeRole, counts, studentName, privateMode = false, presentationMode = false,
-  authUser, authLoading, canSignIn = false, onSignIn, onSignOut, mobileOpen, onCloseMobile }: Props) {
+  authUser, authLoading, canSignIn = false, onSignIn, onSignOut, mobileOpen, onCloseMobile, onOpenGuide }: Props) {
   const mobileRef = useDialog<HTMLDivElement>(mobileOpen, onCloseMobile);
   const items: Item[] = activeRole === 'apoio_eventos'
     ? [{ id: 'dietary', label: 'Restrições alimentares', hint: 'Passeios e eventos', icon: UtensilsCrossed }]
@@ -59,6 +59,10 @@ export function Sidebar({ activeView, onSelectView, activeRole, onChangeRole, co
         </button>;
       })}
     </nav>
+    {onOpenGuide && activeRole !== 'apoio_eventos' && <button type="button" className="side-item side-guide" onClick={() => { onCloseMobile(); onOpenGuide(); }}>
+      <HelpCircle size={18} aria-hidden={true} />
+      <span className="side-text"><span className="side-label">Guia rápido</span><span className="side-hint">Onde fica cada coisa</span></span>
+    </button>}
     <div className="side-foot">
       <label htmlFor={roleControlId}>{authUser ? 'Perfil institucional' : privateMode ? 'Sessão local (sem autenticação)' : 'Simular perfil (não é login)'}</label>
       <select id={roleControlId} disabled={roleLocked} value={activeRole} onChange={e => onChangeRole(e.target.value as StaffRole)}>

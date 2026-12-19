@@ -24,13 +24,18 @@ test('conselho: convocação, decisão registrada e editada aparece na pauta e n
   await closing.getByLabel('Disciplina (opcional)').fill('Ciências');
   await closing.getByLabel('Decisão do conselho', { exact: true }).fill('Revisar a estratégia do projeto de pesquisa');
   await closing.getByLabel('Próxima ação').fill('Agendar uma devolutiva individual');
-  await closing.getByLabel('Responsável pela ação').fill('Equipe de ciências');
+  // Com equipe cadastrada, o responsável vem de uma lista; quem não é da equipe entra por "Outra pessoa".
+  const owner = closing.getByLabel('Responsável pela ação', { exact: true });
+  await expect(owner.locator('option', { hasText: 'Prof. Alex Vale' })).toHaveCount(1);
+  await owner.selectOption('@outra-pessoa');
+  await closing.getByLabel('Responsável pela ação: nome de outra pessoa').fill('Equipe de ciências');
   await closing.getByLabel('Prazo da ação').fill(inDays(10));
   await closing.getByRole('button', { name: 'Registrar decisão' }).click();
   await expect(preview).toContainText('Agendar uma devolutiva individual');
   await expect(preview).toContainText('Equipe de ciências');
   await closing.getByRole('button', { name: 'Editar decisão' }).click();
-  await closing.getByLabel('Responsável pela ação').fill('Supervisão de projetos');
+  await expect(owner).toHaveValue('@outra-pessoa');
+  await closing.getByLabel('Responsável pela ação: nome de outra pessoa').fill('Supervisão de projetos');
   await closing.getByRole('button', { name: 'Salvar edição' }).click();
   await expect(preview).toContainText('Supervisão de projetos');
   await expect(preview.getByText(/Agendar uma devolutiva/)).toHaveCount(1);

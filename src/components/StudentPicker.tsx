@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Search } from 'lucide-react';
 import type { HubDataset, Student } from '../types/pedagogical';
 import { classLabel, foldText, initials } from '../lib/text';
-import { EmptyState } from './ui';
+import { EmptyState, PageHelp } from './ui';
 
 export function StudentPicker({ dataset, recent, onOpen }: { dataset: HubDataset; recent: Student[]; onOpen: (student: Student) => void }) {
   const [query, setQuery] = useState('');
@@ -27,6 +27,7 @@ export function StudentPicker({ dataset, recent, onOpen }: { dataset: HubDataset
         <p className="page-kicker">Estudante</p>
         <h1 id="picker-title">Abrir a ficha de um estudante</h1>
         <p className="page-description">A ficha reúne linha do tempo, projetos, apoios, documentos e registros detalhados.</p>
+        <PageHelp screen="student" />
       </div>
     </header>
     <section className="card">

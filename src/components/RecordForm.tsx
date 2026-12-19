@@ -1,10 +1,11 @@
 import React, { useId, useMemo, useState } from 'react';
 import { Search } from 'lucide-react';
-import type { StaffRole, Student, TimelineCategory, TimelineRecord } from '../types/pedagogical';
+import type { StaffRole, Student, TeamMember, TimelineCategory, TimelineRecord } from '../types/pedagogical';
 import { getAllowedTimelineCategoriesForRole, getDefaultVisibilityForCategory, TIMELINE_CATEGORY_LABELS, VISIBILITY_LABELS } from '../lib/pedagogicalLogic';
 import { draftToRecord, emptyDraft, RECORD_TEMPLATES, validateDraft, visibilityChoices, type RecordDraft, type RecordErrors } from '../lib/recordForm';
 import { classLabel, foldText } from '../lib/text';
 import { describedBy, Field } from './ui';
+import { OwnerField } from './OwnerField';
 
 type Props = {
   role: StaffRole;
@@ -16,6 +17,11 @@ type Props = {
   onSubmit: (record: Omit<TimelineRecord, 'id'>) => void;
   onCancel?: () => void;
   saveNotice?: string;
+  /** Equipe para escolher o responsável; sem equipe, o campo é texto livre. */
+  team?: TeamMember[];
+  me?: TeamMember;
+  /** Responsável sugerido ao abrir (normalmente quem está usando). */
+  defaultOwner?: string;
 };
 
 const VISIBILITY_HINTS = {
@@ -24,10 +30,12 @@ const VISIBILITY_HINTS = {
   restrito_coordenacao: 'Somente a coordenação.',
 } as const;
 
-export function RecordForm({ role, author, today, students = [], student, initialCategory, onSubmit, onCancel, saveNotice }: Props) {
+export function RecordForm({ role, author, today, students = [], student, initialCategory, onSubmit, onCancel, saveNotice, team = [], me, defaultOwner }: Props) {
+  const ownerName = defaultOwner ?? author.name;
+  const [resets, setResets] = useState(0);
   const uid = useId().replace(/:/g, '');
   const allowed = useMemo(() => getAllowedTimelineCategoriesForRole(role), [role]);
-  const [draft, setDraft] = useState<RecordDraft>(() => emptyDraft(role, author.name, today, initialCategory));
+  const [draft, setDraft] = useState<RecordDraft>(() => emptyDraft(role, ownerName, today, initialCategory));
   const [errors, setErrors] = useState<RecordErrors>({});
   const [query, setQuery] = useState('');
   const [pickedId, setPickedId] = useState(student?.id ?? '');
@@ -59,7 +67,8 @@ export function RecordForm({ role, author, today, students = [], student, initia
       return;
     }
     onSubmit(draftToRecord(draft, target, author, role));
-    setDraft(emptyDraft(role, author.name, today, draft.category));
+    setDraft(emptyDraft(role, ownerName, today, draft.category));
+    setResets(n => n + 1);
     setErrors({});
   }
 
@@ -116,7 +125,8 @@ export function RecordForm({ role, author, today, students = [], student, initia
       </Field>
       <div className="form-grid">
         <Field id={id('owner')} label="Responsável">
-          <input id={id('owner')} maxLength={100} value={draft.owner} disabled={!draft.nextStep.trim()} onChange={e => set({ owner: e.target.value })} />
+          <OwnerField key={resets} id={id('owner')} label="Responsável" value={draft.owner} disabled={!draft.nextStep.trim()} team={team} me={me}
+            onChange={owner => set({ owner })} />
         </Field>
         <Field id={id('due')} label="Prazo" error={errors.dueDate}>
           <input id={id('due')} type="date" min={draft.occurredAt || undefined} value={draft.dueDate}

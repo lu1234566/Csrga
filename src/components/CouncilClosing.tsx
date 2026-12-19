@@ -2,15 +2,16 @@ import { useState } from 'react';
 import { CheckCircle2, PenLine, Plus } from 'lucide-react';
 import { councilDueLabel, type CouncilDecisionDraft } from '../lib/councilDecision';
 import { formatSchoolDate, schoolDateOffset } from '../lib/schoolDate';
-import type { Student, TimelineRecord } from '../types/pedagogical';
+import type { Student, TeamMember, TimelineRecord } from '../types/pedagogical';
+import { OwnerField } from './OwnerField';
 
 const empty = (studentId:string):CouncilDecisionDraft=>({
   studentId,decision:'',action:'',owner:'',deadline:schoolDateOffset(7),term:'',subject:'',
 });
 const control = 'control';
 
-export function CouncilClosing({students,decisions,canEdit,onSave,onResolve,privateMode}:{
-  students:Student[]; decisions:TimelineRecord[]; canEdit:boolean; privateMode:boolean;
+export function CouncilClosing({students,decisions,canEdit,onSave,onResolve,privateMode,team=[],me}:{
+  students:Student[]; decisions:TimelineRecord[]; canEdit:boolean; privateMode:boolean; team?:TeamMember[]; me?:TeamMember;
   onSave:(draft:CouncilDecisionDraft, existingId?:string)=>string|undefined;
   onResolve:(id:string)=>void;
 }){
@@ -66,9 +67,11 @@ export function CouncilClosing({students,decisions,canEdit,onSave,onResolve,priv
         <textarea className={control} rows={2} required maxLength={320} value={draft.action} onChange={e=>change({action:e.target.value})}/>
       </label>
       <div className="grid sm:grid-cols-2 gap-3">
-        <label className="text-xs font-semibold">Responsável pela ação
-          <input className={control} required maxLength={100} value={draft.owner} onChange={e=>change({owner:e.target.value})}/>
-        </label>
+        <div className="text-xs font-semibold">
+          <label htmlFor="council-owner">Responsável pela ação</label>
+          <OwnerField key={editing??'nova'} id="council-owner" label="Responsável pela ação" className={control} required team={team} me={me}
+            value={draft.owner} onChange={owner=>change({owner})}/>
+        </div>
         <label className="text-xs font-semibold">Prazo da ação
           <input className={control} type="date" required value={draft.deadline} onChange={e=>change({deadline:e.target.value})}/>
         </label>

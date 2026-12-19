@@ -18,6 +18,10 @@ export function notebookRecords(dataset: HubDataset, role: StaffRole) {
     && r.visibilityLevel!=='restrito_coordenacao' && canViewTimelineRecord(r,role));
 }
 
+export const cleanOwner = (name:string)=>name.normalize('NFC').trim().replace(/\s+/g,' ');
+/** Chave estável de responsável: o mesmo nome com espaços ou maiúsculas diferentes cai no mesmo filtro. */
+export const ownerKey = (name:string)=>{ const owner=cleanOwner(name); return owner?'owner:'+owner.toLocaleLowerCase('pt-BR'):NO_OWNER; };
+
 function classify(due:string,today:string,horizon:string):DueBucket {
   if(!due) return 'undated';
   if(due<today) return 'late';
@@ -38,9 +42,9 @@ export function makeFollowUpRows(dataset:HubDataset, role:StaffRole, now=new Dat
     if(record.followUpStatus==='resolvido')return [];
     const due=dateOnly(record.followUpDate??'');
     if(!due&&!(record.actionItems??'').trim())return [];
-    const owner=(record.followUpOwner??'').normalize('NFC').trim().replace(/\s+/g,' ');
+    const owner=cleanOwner(record.followUpOwner??'');
     return [{student:students.get(record.studentId)!,record,due, bucket:classify(due,today,horizon),
-      owner,ownerId:owner?'owner:'+owner.toLocaleLowerCase('pt-BR'):NO_OWNER}];
+      owner,ownerId:ownerKey(owner)}];
   }).sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999')
     || a.student.fullName.localeCompare(b.student.fullName,'pt-BR')
     || a.record.id.localeCompare(b.record.id));

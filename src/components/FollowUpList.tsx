@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
-import { CheckCircle2, Search } from 'lucide-react';
+import { CheckCircle2, Hand, Search } from 'lucide-react';
 import {
   ALL_DATES, ALL_OWNERS, NO_OWNER, countFollowUps, dueLabels, filterFollowUpRows,
-  makeFollowUpRows, type DueBucket,
+  makeFollowUpRows, type DueBucket, type FollowUpRow,
 } from '../lib/followUps';
 import { TIMELINE_CATEGORY_LABELS } from '../lib/pedagogicalLogic';
 import { dueText, shortDate } from '../lib/coverage';
@@ -15,12 +15,16 @@ type Props = {
   onOpenStudent: (student: Student) => void;
   onResolve?: (record: TimelineRecord) => void;
   canResolve: (record: TimelineRecord) => boolean;
+  /** Linhas já filtradas (ex.: "Meu trabalho"). Sem elas, mostra tudo o que o perfil pode ver. */
+  rows?: FollowUpRow[]; title?: string; description?: string;
+  onAssign?: (record: TimelineRecord) => void; canAssign?: (record: TimelineRecord) => boolean;
 };
 const buckets: DueBucket[] = ['late', 'today', 'week', 'later', 'undated'];
 const PAGE = 10;
 
-export function FollowUpList({ dataset, role, today, currentUserName, bucket, onBucket, onOpenStudent, onResolve, canResolve }: Props) {
-  const rows = useMemo(() => makeFollowUpRows(dataset, role), [dataset, role]);
+export function FollowUpList({ dataset, role, today, currentUserName, bucket, onBucket, onOpenStudent, onResolve, canResolve, rows: given, title = 'Próximos passos',
+  description = 'O que ficou combinado, com responsável e prazo.', onAssign, canAssign }: Props) {
+  const rows = useMemo(() => given ?? makeFollowUpRows(dataset, role), [given, dataset, role]);
   const owners = [...new Map(rows.filter(r => r.owner).map(r => [r.ownerId, r.owner]))].sort((a, b) => a[1].localeCompare(b[1], 'pt-BR'));
   const mine = owners.find(([, name]) => currentUserName && name.toLocaleLowerCase('pt-BR') === currentUserName.toLocaleLowerCase('pt-BR'));
   const [owner, setOwner] = useState(ALL_OWNERS);
@@ -34,7 +38,7 @@ export function FollowUpList({ dataset, role, today, currentUserName, bucket, on
 
   return <section className="card follow-up-card" aria-labelledby="follow-title">
     <div className="card-head">
-      <div><h2 id="follow-title">Próximos passos</h2><p>O que ficou combinado, com responsável e prazo.</p></div>
+      <div><h2 id="follow-title">{title}</h2><p>{description}</p></div>
       {mine && owner !== mine[0] && <button type="button" className="btn btn-ghost" onClick={() => { setOwner(mine[0]); reset(); }}>Só os meus</button>}
     </div>
     <div className="toolbar">
@@ -66,6 +70,8 @@ export function FollowUpList({ dataset, role, today, currentUserName, bucket, on
           </div>
           <div className="follow-item-side">
             <span className={'due due-' + r.bucket}>{r.bucket === 'late' ? 'Prazo vencido · ' + shortDate(r.due, today) : dueText(r.due, today)}</span>
+            {onAssign && r.ownerId === NO_OWNER && canAssign?.(r.record) && <button type="button" className="btn btn-secondary btn-sm"
+              aria-label={'Assumir próximo passo de ' + r.student.fullName} onClick={() => onAssign(r.record)}><Hand size={15} aria-hidden="true" /> Assumir</button>}
             {onResolve && canResolve(r.record) && <button type="button" className="btn btn-ghost btn-sm" onClick={() => onResolve(r.record)}>
               <CheckCircle2 size={15} aria-hidden="true" /> Concluir</button>}
           </div>

@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
 import { PenLine, Search, UserPlus } from 'lucide-react';
-import type { ClassCode, HubDataset, MilestoneStatus, StaffRole, Student } from '../types/pedagogical';
+import type { ClassCode, HubDataset, MilestoneStatus, StaffRole, Student, TeamMember } from '../types/pedagogical';
 import { canViewPeiFlag, MILESTONE_STATUS_LABELS } from '../lib/pedagogicalLogic';
 import { CONTACT_LABELS, CONTACT_TARGETS, dueText, needsContact, summarizeCoverage, type StudentCoverage } from '../lib/coverage';
 import { classLabel, foldText } from '../lib/text';
-import { ContactCell, EmptyState, Tabs } from './ui';
+import { ContactCell, EmptyState, PageHelp, Tabs } from './ui';
 import { ProjectsBoard } from './ProjectsBoard';
 import type React from 'react';
 
@@ -20,6 +20,8 @@ type Props = {
   /** Cross-student detailed records for the class (local and demo modes only). */
   records?: React.ReactNode;
   tab: ClassTab; onTabChange: (tab: ClassTab) => void;
+  /** Pessoa identificada: as turmas dela aparecem primeiro no seletor. */
+  me?: TeamMember;
 };
 export type ClassTab = 'grid' | 'projects' | 'records';
 
@@ -80,12 +82,16 @@ export function ClassesView(props: Props) {
         <p className="page-description">{inClass.length} {inClass.length === 1 ? 'estudante' : 'estudantes'}
           {info && info.code !== 'SEM_TURMA' ? ` · ${info.programStage}` : ''}{info?.leadMentor ? ` · mentoria: ${info.leadMentor}` : ''}
           {summary.total ? ` · ${summary.pct}% com conversa nos últimos ${target} dias` : ''}</p>
+        <PageHelp screen="classes" />
       </div>
       <div className="page-actions">
         <label className="inline-field">Turma
           <select id="class-select" value={classFilter} onChange={e => onClassFilterChange(e.target.value as ClassCode | 'ALL')}>
             <option value="ALL">Todas as turmas</option>
-            {dataset.classes.map(c => <option key={c.code} value={c.code}>{classLabel(c.code)}</option>)}
+            {props.me?.classCodes.length ? <>
+              <optgroup label="Suas turmas">{dataset.classes.filter(c => props.me!.classCodes.includes(c.code)).map(c => <option key={c.code} value={c.code}>{classLabel(c.code)}</option>)}</optgroup>
+              <optgroup label="Outras turmas">{dataset.classes.filter(c => !props.me!.classCodes.includes(c.code)).map(c => <option key={c.code} value={c.code}>{classLabel(c.code)}</option>)}</optgroup>
+            </> : dataset.classes.map(c => <option key={c.code} value={c.code}>{classLabel(c.code)}</option>)}
           </select>
         </label>
         {canRegister && <button type="button" className="btn btn-secondary" onClick={onRegister}><UserPlus size={16} aria-hidden="true" /> Cadastrar estudante</button>}

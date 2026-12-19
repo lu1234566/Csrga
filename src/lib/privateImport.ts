@@ -1,4 +1,5 @@
 import type { HubDataset, SourceRow } from '../types/pedagogical';
+import { validateTeam } from './team';
 const validClasses=new Set(['1MIN1','2MIN1','2MIN2','3MIN1','SEM_TURMA']);
 export async function readPrivateBase(file:File):Promise<HubDataset>{
   if(file.size>15_000_000)throw new Error('Arquivo acima de 15 MB.');
@@ -50,6 +51,7 @@ export function validatePrivateDataset(input:unknown):HubDataset{
       seen.add(s.linkId);
     }
   }
+  if(d.team!==undefined)d.team=validateTeam(d.team);
   if(d.students.some(s=>s.registrationSource!==undefined&&!["manual","batch"].includes(s.registrationSource)))throw new Error("Origem de cadastro inválida.");
   if(d.sourceInfo.namedRows!==d.students.filter(s=>!s.registrationSource).length)throw new Error('Contagem de estudantes divergente.');
   return d;

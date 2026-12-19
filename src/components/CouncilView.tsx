@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react';
 import { Printer } from 'lucide-react';
-import type { ClassCode, HubDataset, StaffRole, Student } from '../types/pedagogical';
+import type { ClassCode, HubDataset, StaffRole, Student, TeamMember } from '../types/pedagogical';
 import { canEditSupportPlans, MILESTONE_STATUS_LABELS } from '../lib/pedagogicalLogic';
 import { councilDueLabel, lessonsForCouncil, type CouncilDecisionDraft } from '../lib/councilDecision';
 import { formatSchoolDate } from '../lib/schoolDate';
 import { classLabel } from '../lib/text';
 import { CouncilClosing } from './CouncilClosing';
 import { InstitutionalExport } from './InstitutionalExport';
+import { PageHelp } from './ui';
 
 type Props = {
   dataset: HubDataset; classFilter: ClassCode | 'ALL'; onClassFilterChange: (code: ClassCode | 'ALL') => void;
@@ -16,10 +17,12 @@ type Props = {
   onSaveCouncilDecision: (draft: CouncilDecisionDraft, existingId?: string) => string | undefined;
   onResolveFollowUp: (recordId: string) => void;
   onLogReportExport: (title: string, targetId: string) => void;
+  me?: TeamMember;
 };
 
-export function CouncilView({ dataset, classFilter, onClassFilterChange, role, today, institutional, onOpenStudent, onConvokeSupport, onSaveCouncilDecision, onResolveFollowUp, onLogReportExport }: Props) {
-  const classCode: ClassCode = classFilter === 'ALL' ? (dataset.classes[0]?.code ?? '1MIN1') : classFilter;
+export function CouncilView({ dataset, classFilter, onClassFilterChange, role, today, institutional, onOpenStudent, onConvokeSupport, onSaveCouncilDecision, onResolveFollowUp, onLogReportExport, me }: Props) {
+  const mine = dataset.classes.find(c => me?.classCodes.includes(c.code));
+  const classCode: ClassCode = classFilter === 'ALL' ? (mine?.code ?? dataset.classes[0]?.code ?? '1MIN1') : classFilter;
   const [subjects, setSubjects] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState('');
   const students = useMemo(() => dataset.students.filter(s => s.classCode === classCode), [dataset.students, classCode]);
@@ -46,6 +49,7 @@ export function CouncilView({ dataset, classFilter, onClassFilterChange, role, t
         <p className="page-kicker">Conselho de classe</p>
         <h1 id="council-title">Conselho da turma {classLabel(classCode)}</h1>
         <p className="page-description">Quem precisa de apoio, decisões com responsável e prazo, e a pauta para imprimir.</p>
+        <PageHelp screen="council" />
       </div>
       <div className="page-actions">
         <label className="inline-field">Turma do conselho
@@ -76,7 +80,7 @@ export function CouncilView({ dataset, classFilter, onClassFilterChange, role, t
           </li>)}</ul>}
       </section>
 
-      <CouncilClosing key={role + '-' + classCode + '-' + (dataset.sourceMode ?? 'demo')} students={students} decisions={decisions}
+      <CouncilClosing key={role + '-' + classCode + '-' + (dataset.sourceMode ?? 'demo')} students={students} decisions={decisions} team={dataset.team} me={me}
         canEdit={role === 'coordenacao'} onSave={onSaveCouncilDecision} onResolve={onResolveFollowUp} privateMode={local} />
 
       <section className="card report-preview" data-testid="printable-report-preview" aria-labelledby="pauta-title">

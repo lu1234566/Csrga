@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowLeft, Check, CheckCircle2, ChevronLeft, ChevronRight, Copy, ExternalLink, Eye, FileText, Lock, Plus } from 'lucide-react';
-import type { AcademicMilestone, HubDataset, MilestoneStatus, PeiRecord, StaffRole, Student, SupportStatus, TimelineCategory, TimelineRecord } from '../types/pedagogical';
+import type { AcademicMilestone, HubDataset, MilestoneStatus, PeiRecord, StaffRole, Student, SupportStatus, TeamMember, TimelineCategory, TimelineRecord } from '../types/pedagogical';
 import {
   canEditMilestones, canEditSupportPlans, canViewAlert, canViewPeiFlag, canViewPeiSummary, canViewTimelineRecord,
   getAllowedTimelineCategoriesForRole, isFollowUpOverdue, MILESTONE_STATUS_LABELS, MILESTONE_TYPE_LABELS,
@@ -36,6 +36,8 @@ interface Props {
   onRequestPei?: (studentId: string) => Promise<PeiRecord | null>;
   onAuditSensitiveView: (student: Student, targetType: string, details: string) => void;
   onOpenFamilyReport: (studentId: string) => void;
+  me?: TeamMember;
+  defaultOwner?: string;
 }
 
 const ALERT_LABELS = { alergia_alimentar: 'Alergia alimentar', restricao_religiosa: 'Restrição alimentar', alerta_emocional: 'Alerta emocional', acompanhamento_especial: 'Acompanhamento especial' } as const;
@@ -152,6 +154,7 @@ export function StudentPage(props: Props) {
         {showForm && <section className="card" aria-label="Novo registro na linha do tempo">
           <div className="card-head"><div><h2>Novo registro</h2><p>Fica na linha do tempo de {student.fullName}.</p></div></div>
           <RecordForm role={activeRole} author={{ uid: currentUserUid, name: currentUserName }} today={today} student={student} saveNotice={props.saveNotice}
+            team={dataset.team} me={props.me} defaultOwner={props.defaultOwner}
             onCancel={() => setShowForm(false)} onSubmit={record => { props.onCreateTimelineRecord(record); setShowForm(false); }} />
         </section>}
         <div className="toolbar">

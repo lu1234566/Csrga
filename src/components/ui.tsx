@@ -1,8 +1,9 @@
 import React from 'react';
-import { X } from 'lucide-react';
+import { HelpCircle, X } from 'lucide-react';
 import { useDialog } from '../lib/useDialog';
 import type { ContactInfo } from '../lib/coverage';
 import { relativeDays, shortDate } from '../lib/coverage';
+import { SCREEN_HELP, type HelpScreen } from '../lib/helpContent';
 
 export function PageHeader({ title, kicker, description, actions, id }: {
   title: string; kicker?: React.ReactNode; description?: React.ReactNode; actions?: React.ReactNode; id?: string;
@@ -72,6 +73,14 @@ export function ContactCell({ info, today, label }: { info: ContactInfo; today: 
     {info.last ? <span><strong>{shortDate(info.last, today)}</strong><small>{relativeDays(info.days)}</small></span>
       : <span><strong>Sem registro</strong></span>}
   </span>;
+}
+
+/** Ajuda curta e recolhida no cabeçalho de cada tela. */
+export function PageHelp({ screen }: { screen: HelpScreen }) {
+  return <details className="page-help no-print">
+    <summary><HelpCircle size={15} aria-hidden="true" /> Como usar esta tela</summary>
+    <ol>{SCREEN_HELP[screen].steps.map(step => <li key={step}>{step}</li>)}</ol>
+  </details>;
 }
 
 export function EmptyState({ title, children }: { title: string; children?: React.ReactNode }) {

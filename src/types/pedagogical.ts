@@ -172,7 +172,19 @@ export interface DocumentSnapshot {
   identity:'title_match'|'row_only'|'title_conflict'|'not_checked';
   title:string; text:string; dateMentions:string[]; hasContent:boolean;
 }
+/** Pessoa da equipe que usa o Mentoria360 (coordenação, mentoria, college...). */
+export interface TeamMember {
+  id: string;
+  name: string;
+  /** Função na equipe, em texto curto (ex.: Mentoria, College Counseling). */
+  focus: string;
+  /** Turmas que a pessoa acompanha. Vazio = todas. */
+  classCodes: ClassCode[];
+  active: boolean;
+}
+
 export interface HubDataset {
+  team?: TeamMember[];
   documentSnapshots?: DocumentSnapshot[];
   sourceMode?: 'local';
   sourceRows?: SourceRow[];

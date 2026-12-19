@@ -8,7 +8,7 @@ import { formatSchoolDate } from '../lib/schoolDate';
 import { classLabel, foldText } from '../lib/text';
 import { StudentMeetingReports } from './StudentMeetingReports';
 import { InstitutionalExport } from './InstitutionalExport';
-import { EmptyState, Tabs } from './ui';
+import { EmptyState, PageHelp, Tabs } from './ui';
 
 export type ReportTab = 'individual' | 'batch' | 'dietary';
 
@@ -54,6 +54,7 @@ export function ReportsView({ dataset, fullDataset, scope, role, today, institut
         <p className="page-kicker">Relatórios</p>
         <h1 id="reports-title">Relatórios e documentos</h1>
         <p className="page-description">Pauta de reunião com a família, PDFs da turma e listas para eventos. A pauta do conselho fica na tela Conselho.</p>
+        <PageHelp screen="reports" />
       </div>
     </header>
 
