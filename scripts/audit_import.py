@@ -37,16 +37,20 @@ def valid_date(value):
             pass
     return False
 
-def write_private(path, output):
+def open_private(path):
+    """Abre um arquivo novo (0600) fora de qualquer checkout Git; nunca sobrescreve."""
     path = path.expanduser()
     if path.is_symlink():
         raise ValueError("A saída não pode ser um link simbólico.")
     path = path.resolve()
     if any((p / ".git").is_file() or (p / ".git" / "HEAD").is_file() for p in path.parents):
         raise ValueError("A saída deve ficar fora de qualquer checkout Git.")
-    payload = json.dumps(output, ensure_ascii=False, default=str, indent=2)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+    return os.fdopen(fd, "w", encoding="utf-8")
+
+def write_private(path, output):
+    payload = json.dumps(output, ensure_ascii=False, default=str, indent=2)
+    with open_private(path) as handle:
         handle.write(payload)
 
 def scan(paths):
