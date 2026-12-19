@@ -41,41 +41,61 @@ export function frequency(entries: WorkspaceEntry[], referralId:string) {
   return {present,total:sessions.length,rate:sessions.length?Math.round(present/sessions.length*100):null};
 }
 export function permitted(moduleId:string, role:StaffRole) {return MODULES.some(m=>m.id===moduleId && m.roles.includes(role));}
-const inputClass='w-full rounded-lg border border-slate-300 bg-white p-2 text-sm';
-export function WorkspaceV2({privateMode=false,linkMode=false,students,role,entries,onChange}:{privateMode?:boolean;linkMode?:boolean;students:Student[];role:StaffRole;entries:WorkspaceEntry[];onChange:React.Dispatch<React.SetStateAction<WorkspaceEntry[]>>}) {
+const FINAL_STATUSES=['Resolvido','Concluído','Encerrado','Aceita','Recusada','Entrega','Cancelada'];
+type WorkspaceProps={privateMode?:boolean;linkMode?:boolean;students:Student[];role:StaffRole;entries:WorkspaceEntry[];onChange:React.Dispatch<React.SetStateAction<WorkspaceEntry[]>>;compact?:boolean;fixedStudentId?:string};
+export function WorkspaceV2({privateMode=false,linkMode=false,students,role,entries,onChange,compact=false,fixedStudentId}:WorkspaceProps) {
   const allowed=MODULES.filter(m=>m.roles.includes(role));
-  const [selected,setSelected]=useState('task');
-  const [collegeTab,setCollegeTab]=useState<'overview'|'records'>('overview');
+  const [selected,setSelected]=useState(compact?'meeting':'task');
+  const [collegeTab,setCollegeTab]=useState<'overview'|'records'>(fixedStudentId?'records':'overview');
   const module=allowed.find(m=>m.id===selected) ?? allowed[0];
-  const [year,setYear]=useState(() => Number(getTodayIso().slice(0, 4)));
-  const [studentFilter,setStudentFilter]=useState('');
+  const thisYear=Number(getTodayIso().slice(0, 4));
+  const [year,setYear]=useState(thisYear);
+  const [studentFilterState,setStudentFilter]=useState('');
+  const studentFilter=fixedStudentId??studentFilterState;
   const [query,setQuery]=useState('');
   const [draft,setDraft]=useState<WorkspaceEntry|null>(null);
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
   const today=getTodayIso();
-  if(!module)return null;
+  if(!module)return <p className="muted-block">Seu perfil não tem registros detalhados.</p>;
   const studentIds=new Set(students.map(s=>s.id));
+  const nameOf=(id:string)=>students.find(s=>s.id===id)?.fullName??'Estudante';
   const all=entries.filter(e=>studentIds.has(e.studentId)&&permitted(e.moduleId,role)&&
     (e.values.councilActionVersion!=='1'||canSeeManagedCouncilDecision(role)));
-  const visible=all.filter(e=>e.moduleId===module.id && e.year===year && (!studentFilter||e.studentId===studentFilter) && (!query||[e.title,e.status,...(e.moduleId==='college'?[e.values.university,e.values.country,e.values.course]:[]),students.find(s=>s.id===e.studentId)?.fullName].join(' ').toLowerCase().includes(query.toLowerCase())));
-  const late=all.filter(e=>e.year===year&&e.values.deadline&&e.values.deadline<today&&!['Resolvido','Concluído','Encerrado','Aceita','Recusada','Entrega','Cancelada'].includes(e.status)).length;
+  const fold=(t:string)=>t.normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase();
+  const visible=all.filter(e=>e.moduleId===module.id && e.year===year && (!studentFilter||e.studentId===studentFilter) && (!query||fold([e.title,e.status,...(e.moduleId==='college'?[e.values.university,e.values.country,e.values.course]:[]),nameOf(e.studentId)].join(' ')).includes(fold(query))))
+    .sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));
+  const scoped=all.filter(e=>e.year===year&&(!fixedStudentId||e.studentId===fixedStudentId));
+  const late=scoped.filter(e=>e.values.deadline&&e.values.deadline<today&&!FINAL_STATUSES.includes(e.status)).length;
+  const countFor=(id:string)=>scoped.filter(e=>e.moduleId===id).length;
+  const years=[...new Set([thisYear-2,thisYear-1,thisYear,thisYear+1,year,...entries.map(e=>e.year)])].sort((a,b)=>a-b);
+  const savedNote=privateMode&&!linkMode?'Salve as alterações no cofre (botão no topo).':'Vale somente nesta sessão.';
   const start=(studentId=studentFilter)=>{setError('');setNotice('');if(module.id==='college')setCollegeTab('records');setDraft({id:crypto.randomUUID(),moduleId:module.id,studentId,year,title:'',status:module.statuses[0],values:{},updatedAt:''});};
+  const choose=(id:string)=>{setSelected(id);setDraft(null);setError('');setNotice('');};
   function save(event:React.FormEvent) {
     event.preventDefault();
     if(!draft||draft.moduleId!==module.id||!permitted(draft.moduleId,role)||draft.values.councilActionVersion==='1')return;
     if(!students.some(s=>s.id===draft.studentId)||!draft.title.trim()){setError('Selecione o estudante e informe o título.');return;}
-    if(module.fields.some(field=>!field.optional&&!draft.values[field.key]?.trim())){setError('Preencha os campos obrigatórios.');return;}
+    const missing=module.fields.filter(field=>!field.optional&&!draft.values[field.key]?.trim()).map(field=>field.label);
+    if(missing.length){setError('Preencha: '+missing.join(', ')+'.');return;}
     if(module.id==='enrollment'&&entries.some(e=>e.id!==draft.id&&e.moduleId==='enrollment'&&e.studentId===draft.studentId&&e.year===draft.year)){setError('Já existe matrícula neste ano. Edite o registro existente.');return;}
     if(module.id==='pp'&&students.find(s=>s.id===draft.studentId)?.programStage==='DP'&&!entries.some(e=>e.moduleId==='enrollment'&&e.studentId===draft.studentId&&e.year===draft.year&&e.values.classCode==='1MIN1')){setError('Confirme a matrícula MYP antes de registrar Personal Project.');return;}
     if(module.id==='attendance'){
-      if(!entries.some(e=>e.moduleId==='support'&&e.id===draft.values.referral&&e.studentId===draft.studentId&&e.year===draft.year)){setError('Use o ID de uma indicação deste estudante e ano.');return;}
+      if(!entries.some(e=>e.moduleId==='support'&&e.id===draft.values.referral&&e.studentId===draft.studentId&&e.year===draft.year)){setError('Escolha uma indicação de apoio deste estudante e ano.');return;}
       if(entries.some(e=>e.id!==draft.id&&e.moduleId==='attendance'&&e.values.referral===draft.values.referral&&e.values.date===draft.values.date)){setError('Já existe registro nessa data para esta indicação.');return;}
     }
     if(module.id==='college'&&!isValidSat(draft.values.satTarget??'')){setError('O SAT ideal deve estar entre 400 e 1600, em múltiplos de 10.');return;}
     if(module.id==='resource'){try{if(new URL(draft.values.url).protocol!=='https:')throw Error();}catch{setError('Informe uma URL HTTPS válida.');return;}}
     const next={...draft,title:draft.title.trim(),updatedAt:new Date().toISOString()};
-    onChange(prev=>[...prev.filter(e=>e.id!==next.id),next]);setDraft(null);setNotice(privateMode&&!linkMode?'Registro atualizado. Salve as alterações no cofre.':'Registro salvo somente nesta sessão.');
+    onChange(prev=>[...prev.filter(e=>e.id!==next.id),next]);setDraft(null);setNotice('Registro salvo. '+savedNote);
+  }
+  function remove(entry:WorkspaceEntry){
+    if(entry.values.councilActionVersion==='1')return;
+    const usedBy=entries.filter(e=>e.moduleId==='attendance'&&e.values.referral===entry.id).length;
+    if(!window.confirm(`Excluir "${entry.title}"?${usedBy?` As ${usedBy} sessão(ões) de frequência ligadas a esta indicação também serão excluídas.`:''} Esta ação não pode ser desfeita.`))return;
+    onChange(prev=>prev.filter(e=>e.id!==entry.id&&!(e.moduleId==='attendance'&&e.values.referral===entry.id)));
+    if(draft?.id===entry.id)setDraft(null);
+    setNotice('Registro excluído. '+savedNote);
   }
   const promotion=(student:Student)=>{
     if(role!=='coordenacao')return;
@@ -88,32 +108,50 @@ export function WorkspaceV2({privateMode=false,linkMode=false,students,role,entr
   function exportCsv(){
     if(privateMode || !['enrollment','club','olympiad','project'].includes(module.id))return;
     const cell=(s:string)=>'"'+(/^[=+\-@\t\r\n]/.test(s.trimStart())?"'"+s:s).replaceAll('"','""')+'"';
-    const rows=[['Estudante','Ano','Título','Status'],...visible.map(e=>[students.find(s=>s.id===e.studentId)?.fullName??'',String(e.year),e.title,e.status])];
+    const rows=[['Estudante','Ano','Título','Status'],...visible.map(e=>[nameOf(e.studentId),String(e.year),e.title,e.status])];
     const url=URL.createObjectURL(new Blob(['\uFEFF'+rows.map(r=>r.map(cell).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='demo-'+module.id+'-'+year+'.csv';a.click();URL.revokeObjectURL(url);
   }
-  return <section className="space-y-5">
-    <header><h1 className="text-2xl font-bold">Gestão pedagógica V2</h1><p className="text-sm text-slate-600">{linkMode ? 'Base real por convite. Alterações valem somente nesta sessão, sem sincronização.' : privateMode ? 'Sessão local com os nomes reais. Use Salvar alterações no topo para gravar no cofre local. Não há sincronização.' : 'Ambiente fictício. Registros do ano da matrícula aparecem também no painel e na Ficha 360°. Não insira dados reais. Alterações se perdem ao recarregar.'}</p></header>
-    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">{[['Ano',year],['Registros acessíveis',all.filter(e=>e.year===year).length],['Prazos vencidos',late]].map(([label,value])=><div key={label} className="rounded-xl border bg-white p-4"><div className="text-xs text-slate-500">{label}</div><strong className="text-xl">{value}</strong></div>)}</div>
-    <div className="grid lg:grid-cols-[230px_1fr] gap-4">
-      <nav className="rounded-xl border bg-white p-3 space-y-4" aria-label="Módulos V2">{Array.from(new Set(allowed.map(m=>m.group))).map(group=><div key={group}><div className="text-xs font-semibold text-slate-500 mb-2">{group}</div>{allowed.filter(m=>m.group===group).map(m=><button key={m.id} type="button" className={'block w-full text-left rounded p-2 text-sm '+(module.id===m.id?'bg-blue-100 text-blue-900':'hover:bg-slate-100')} onClick={()=>{setSelected(m.id);setDraft(null);setError('');setNotice('');}}>{m.title}</button>)}</div>)}</nav>
-      <div className="rounded-xl border bg-white p-4 space-y-4 min-w-0">
-        <div className="flex flex-wrap justify-between gap-2"><h2 className="text-lg font-semibold">{module.title}</h2><button className="rounded-lg bg-blue-700 text-white px-3 py-2 text-sm" onClick={()=>start()}>+ Novo registro</button></div>
-        <div className="grid sm:grid-cols-3 gap-2"><label className="text-xs">Ano<select className={inputClass} value={year} onChange={e=>{setYear(Number(e.target.value));setDraft(null);}}>{Array.from({length:10},(_,i)=>Math.min(2026,year)+i).concat(year).filter((y,i,a)=>a.indexOf(y)===i).sort((a,b)=>a-b).map(y=><option key={y}>{y}</option>)}</select></label><label className="text-xs">Estudante<select className={inputClass} value={studentFilter} onChange={e=>{setStudentFilter(e.target.value);setDraft(null);}}><option value="">Todos</option>{students.map(s=><option value={s.id} key={s.id}>{s.fullName}</option>)}</select></label><label className="text-xs">Buscar<input className={inputClass} value={query} onChange={e=>setQuery(e.target.value)}/></label></div>
-        {module.id==='college'&&<div role="group" aria-label="Visualização College Counseling" className="flex gap-2 border-b border-slate-200 pb-2"><button type="button" aria-pressed={collegeTab==='overview'} className={'rounded-lg px-3 py-2 text-sm '+(collegeTab==='overview'?'bg-blue-100 text-blue-900 font-semibold':'text-slate-600')} onClick={()=>{setCollegeTab('overview');setDraft(null);setError('');}}>Overview</button><button type="button" aria-pressed={collegeTab==='records'} className={'rounded-lg px-3 py-2 text-sm '+(collegeTab==='records'?'bg-blue-100 text-blue-900 font-semibold':'text-slate-600')} onClick={()=>setCollegeTab('records')}>Candidaturas</button></div>}
-        {module.id==='enrollment'&&studentFilter&&<div className="rounded bg-slate-50 p-3 text-sm"><strong>Histórico individual</strong>{students.filter(s=>s.id===studentFilter).map(s=><div key={s.id}>{s.academicYear} — {s.classCode} (base demonstrativa)</div>)}{entries.filter(e=>e.moduleId==='enrollment'&&e.studentId===studentFilter).sort((a,b)=>a.year-b.year).map(e=><div key={e.id}>{e.year} — {e.values.classCode} · {e.status}</div>)}<button className="text-blue-700 underline mt-2" onClick={()=>{const s=students.find(s=>s.id===studentFilter);if(s)promotion(s);}}>Preparar promoção para {year}</button></div>}
-        {module.id==='support'&&<p className="text-xs text-slate-500">A frequência é calculada pelas sessões registradas, nunca pelo status da convocação. Ausências justificadas integram o denominador; canceladas não.</p>}
-        {notice&&<p role="status" className="text-sm text-blue-800">{notice}</p>}
-        {module.id==='college'&&collegeTab==='overview'&&<CollegeOverview key={year} students={students} entries={entries} year={year} role={role} query={query} studentFilter={studentFilter} onChange={onChange} onEdit={entry=>{setCollegeTab('records');setDraft({...entry,values:{...entry.values}});setError('');setNotice('');}} onAdd={start} onSaved={()=>setNotice('SAT atualizado. '+(privateMode&&!linkMode?'Salve as alterações no cofre.':'Alteração válida nesta sessão.'))}/>}
-        {draft&&draft.moduleId===module.id&&<form onSubmit={save} className="rounded-lg border border-blue-200 bg-blue-50/40 p-4 space-y-3">
-          <label className="block text-sm">Estudante<select required className={inputClass} value={draft.studentId} onChange={e=>setDraft({...draft,studentId:e.target.value})}><option value="">Selecione</option>{students.map(s=><option key={s.id} value={s.id}>{s.fullName}</option>)}</select></label>
-          <label className="block text-sm">Título<input required maxLength={150} className={inputClass} value={draft.title} onChange={e=>setDraft({...draft,title:e.target.value})}/></label>
-          <label className="block text-sm">Status<select className={inputClass} value={draft.status} onChange={e=>setDraft({...draft,status:e.target.value})}>{module.statuses.map(s=><option key={s}>{s}</option>)}</select></label>
-          {module.fields.map(field=>{const value=draft.values[field.key]??'';const change=(v:string)=>setDraft({...draft,values:{...draft.values,[field.key]:v}});return <label key={field.key} className="block text-sm">{field.label}{field.optional?' (opcional)':''}{field.type==='textarea'?<textarea required={!field.optional} maxLength={2500} className={inputClass} value={value} onChange={e=>change(e.target.value)}/>:field.type==='select'?<select required={!field.optional} className={inputClass} value={value} onChange={e=>change(e.target.value)}><option value="">Selecione</option>{field.options?.map(o=><option key={o}>{o}</option>)}</select>:field.key==='referral'?<select required className={inputClass} value={value} onChange={e=>change(e.target.value)}><option value="">Selecione a indicação</option>{entries.filter(e=>e.moduleId==='support'&&e.studentId===draft.studentId&&e.year===draft.year).map(e=><option key={e.id} value={e.id}>{e.title} — {e.values.subject}</option>)}</select>:<input required={!field.optional} type={field.key==='satTarget'?'number':field.type==='date'?'date':'text'} min={field.key==='satTarget'?400:undefined} max={field.key==='satTarget'?1600:undefined} step={field.key==='satTarget'?10:undefined} maxLength={500} className={inputClass} value={value} onChange={e=>change(e.target.value)}/>}</label>;})}
-          {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}<div className="flex gap-3"><button type="submit" className="rounded bg-blue-700 text-white px-4 py-2 text-sm">Salvar</button><button type="button" className="text-sm" onClick={()=>{setDraft(null);setError('');}}>Cancelar</button></div>
+  const groups=Array.from(new Set(allowed.map(m=>m.group)));
+  return <section className="stack workspace" aria-label="Registros detalhados">
+    {!compact&&<header className="page-head"><div className="min-w-0"><p className="page-kicker">Administração</p><h2 className="section-title">Registros detalhados</h2><p className="page-description">{linkMode ? 'Base real por convite. Alterações valem somente nesta sessão.' : privateMode ? 'Base real no cofre local. Salve as alterações no topo.' : 'Demonstração: registros fictícios, perdidos ao recarregar.'} Os registros do ano letivo aparecem também na ficha e nos painéis.</p></div></header>}
+    {compact&&<p className="field-hint">Matrículas, reuniões, apoios, PEI, projetos IB, college e atividades deste estudante. Reuniões marcadas como “Realizada” contam como último contato.</p>}
+    {!compact&&<div className="stat-row stat-row-sm">{[['Ano letivo',year],['Registros acessíveis',scoped.length],['Prazos vencidos',late]].map(([label,value])=><div key={label} className="stat stat-static"><span className="stat-value">{value}</span><span className="stat-label">{label}</span></div>)}</div>}
+    <div className="workspace-layout">
+      <nav className="workspace-nav" aria-label="Tipos de registro">
+        <label className="workspace-nav-select">Tipo de registro<select value={module.id} onChange={e=>choose(e.target.value)}>{groups.map(group=><optgroup key={group} label={group}>{allowed.filter(m=>m.group===group).map(m=><option key={m.id} value={m.id}>{m.title}{countFor(m.id)?` (${countFor(m.id)})`:''}</option>)}</optgroup>)}</select></label>
+        <div className="workspace-nav-list">{groups.map(group=><div key={group}><p className="workspace-nav-group">{group}</p>{allowed.filter(m=>m.group===group).map(m=><button key={m.id} type="button" aria-current={module.id===m.id?'true':undefined} onClick={()=>choose(m.id)}><span>{m.title}</span>{countFor(m.id)>0&&<span className="count">{countFor(m.id)}</span>}</button>)}</div>)}</div>
+      </nav>
+      <div className="card workspace-main">
+        <div className="card-head"><div><h2>{module.title}</h2>{module.id==='support'&&<p>A frequência vem das sessões registradas, nunca do status da convocação. Ausências justificadas contam no total; canceladas não.</p>}</div>
+          <button type="button" className="btn btn-primary" onClick={()=>start()}>+ Novo registro</button></div>
+        <div className="toolbar">
+          <label className="toolbar-field">Ano<select value={year} onChange={e=>{setYear(Number(e.target.value));setDraft(null);}}>{years.map(y=><option key={y} value={y}>{y}</option>)}</select></label>
+          {!fixedStudentId&&<label className="toolbar-field">Estudante<select value={studentFilter} onChange={e=>{setStudentFilter(e.target.value);setDraft(null);}}><option value="">Todos</option>{[...students].sort((a,b)=>a.fullName.localeCompare(b.fullName,'pt-BR')).map(s=><option value={s.id} key={s.id}>{s.fullName}</option>)}</select></label>}
+          <label className="toolbar-field toolbar-grow">Buscar<input type="search" placeholder="Título, situação ou estudante" value={query} onChange={e=>setQuery(e.target.value)}/></label>
+        </div>
+        {module.id==='college'&&!fixedStudentId&&<div role="group" aria-label="Visualização College Counseling" className="segmented"><button type="button" aria-pressed={collegeTab==='overview'} onClick={()=>{setCollegeTab('overview');setDraft(null);setError('');}}>Overview</button><button type="button" aria-pressed={collegeTab==='records'} onClick={()=>setCollegeTab('records')}>Candidaturas</button></div>}
+        {module.id==='enrollment'&&studentFilter&&<div className="notice"><strong>Histórico de matrículas</strong>{students.filter(s=>s.id===studentFilter).map(s=><div key={s.id}>{s.academicYear} — {s.classCode} (cadastro)</div>)}{entries.filter(e=>e.moduleId==='enrollment'&&e.studentId===studentFilter).sort((a,b)=>a.year-b.year).map(e=><div key={e.id}>{e.year} — {e.values.classCode} · {e.status}</div>)}{role==='coordenacao'&&<button type="button" className="link-btn" onClick={()=>{const s=students.find(s=>s.id===studentFilter);if(s)promotion(s);}}>Preparar promoção para {year}</button>}</div>}
+        {notice&&<p role="status" className="notice notice-ok">{notice}</p>}
+        {module.id==='college'&&collegeTab==='overview'&&!fixedStudentId&&<CollegeOverview key={year} students={students} entries={entries} year={year} role={role} query={query} studentFilter={studentFilter} onChange={onChange} onEdit={entry=>{setCollegeTab('records');setDraft({...entry,values:{...entry.values}});setError('');setNotice('');}} onAdd={start} onSaved={()=>setNotice('SAT atualizado. '+savedNote)}/>}
+        {draft&&draft.moduleId===module.id&&<form onSubmit={save} noValidate className="record-form workspace-form" aria-label={'Registro: '+module.title}>
+          <div className="form-grid">
+            {!fixedStudentId&&<div className="field"><label htmlFor="ws-student">Estudante<span className="field-required" aria-hidden="true"> *</span></label><select id="ws-student" required value={draft.studentId} onChange={e=>setDraft({...draft,studentId:e.target.value,values:{...draft.values,...(module.id==='attendance'?{referral:''}:{})}})}><option value="">Selecione</option>{[...students].sort((a,b)=>a.fullName.localeCompare(b.fullName,'pt-BR')).map(s=><option key={s.id} value={s.id}>{s.fullName}</option>)}</select></div>}
+            <div className="field"><label htmlFor="ws-title">Título<span className="field-required" aria-hidden="true"> *</span></label><input id="ws-title" required maxLength={150} value={draft.title} onChange={e=>setDraft({...draft,title:e.target.value})}/></div>
+            <div className="field"><label htmlFor="ws-status">Status</label><select id="ws-status" value={draft.status} onChange={e=>setDraft({...draft,status:e.target.value})}>{module.statuses.map(s=><option key={s}>{s}</option>)}</select></div>
+            {module.fields.map(field=>{const value=draft.values[field.key]??'';const fid='ws-'+field.key;const change=(v:string)=>setDraft({...draft,values:{...draft.values,[field.key]:v}});return <div key={field.key} className={'field'+(field.type==='textarea'?' field-wide':'')}><label htmlFor={fid}>{field.label}{field.optional?<span className="field-optional"> (opcional)</span>:<span className="field-required" aria-hidden="true"> *</span>}</label>{field.type==='textarea'?<textarea id={fid} rows={3} required={!field.optional} maxLength={2500} value={value} onChange={e=>change(e.target.value)}/>:field.type==='select'?<select id={fid} required={!field.optional} value={value} onChange={e=>change(e.target.value)}><option value="">Selecione</option>{field.options?.map(o=><option key={o}>{o}</option>)}</select>:field.key==='referral'?<select id={fid} required value={value} onChange={e=>change(e.target.value)}><option value="">{draft.studentId?'Selecione a indicação':'Escolha o estudante primeiro'}</option>{entries.filter(e=>e.moduleId==='support'&&e.studentId===draft.studentId&&e.year===draft.year).map(e=><option key={e.id} value={e.id}>{e.title} — {e.values.subject}</option>)}</select>:<input id={fid} required={!field.optional} type={field.key==='satTarget'?'number':field.type==='date'?'date':field.key==='url'?'url':'text'} min={field.key==='satTarget'?400:undefined} max={field.key==='satTarget'?1600:undefined} step={field.key==='satTarget'?10:undefined} maxLength={500} placeholder={field.key==='url'?'https://':undefined} value={value} onChange={e=>change(e.target.value)}/>}</div>;})}
+          </div>
+          {error&&<p role="alert" className="field-error">{error}</p>}
+          <div className="form-actions"><button type="button" className="btn btn-secondary" onClick={()=>{setDraft(null);setError('');}}>Cancelar</button><button type="submit" className="btn btn-primary">Salvar</button></div>
         </form>}
-        {(module.id!=='college'||collegeTab==='records')&&<><div className="flex gap-3 flex-wrap">{!privateMode&&['enrollment','club','olympiad','project'].includes(module.id)&&<button className="text-sm text-blue-700 underline" onClick={exportCsv}>Exportar resumo CSV</button>}<span className="text-sm text-slate-500">{visible.length} registros</span></div>
-        {!visible.length&&<p className="text-sm p-5 bg-slate-50 rounded">Nenhum registro neste filtro. Crie um registro para experimentar o fluxo.</p>}
-        {visible.map(e=><article key={e.id} className="border rounded-lg p-3 space-y-2"><div className="flex justify-between gap-2"><div><strong>{e.title}</strong><p className="text-xs text-slate-500">{students.find(s=>s.id===e.studentId)?.fullName} · {e.status} · {e.year}</p></div><button disabled={e.values.councilActionVersion==='1'} title={e.values.councilActionVersion==='1'?'Edite no fechamento do conselho':undefined} className="text-blue-700 text-sm disabled:text-slate-500" onClick={()=>{setDraft({...e,values:{...e.values}});setError('');}}>{e.values.councilActionVersion==='1'?'Editar no conselho':'Editar'}</button></div><dl className="grid sm:grid-cols-2 gap-2">{module.fields.filter(f=>e.values[f.key]).map(f=><div key={f.key}><dt className="text-xs text-slate-500">{f.label}</dt><dd className="text-sm whitespace-pre-wrap break-words">{e.values[f.key]}</dd></div>)}</dl>{module.id==='support'&&(()=>{const a=frequency(entries,e.id);return <p className="text-sm font-medium">Frequência: {a.rate===null?'Sem sessões':a.rate+'% ('+a.present+'/'+a.total+')'}</p>;})()}<div className="text-xs text-slate-400 break-all">ID: {e.id}</div></article>)}</>}
+        {(module.id!=='college'||collegeTab==='records'||fixedStudentId)&&<>
+          <div className="toolbar"><span className="list-count">{visible.length} {visible.length===1?'registro':'registros'}</span>{!privateMode&&['enrollment','club','olympiad','project'].includes(module.id)&&<button type="button" className="link-btn" onClick={exportCsv}>Exportar resumo CSV</button>}</div>
+          {!visible.length&&<p className="muted-block">Nenhum registro neste filtro.</p>}
+          <ul className="item-list">{visible.map(e=><li key={e.id} className="ws-item">
+            <div className="ws-item-head"><div className="min-w-0"><p className="item-text"><strong>{e.title}</strong></p><p className="item-meta">{fixedStudentId?'':nameOf(e.studentId)+' · '}{e.status} · {e.year}</p></div>
+              <div className="ws-item-actions">{e.values.councilActionVersion==='1'?<span className="item-meta">Editar no Conselho</span>:<><button type="button" className="btn btn-ghost btn-sm" onClick={()=>{setDraft({...e,values:{...e.values}});setError('');}}>Editar</button><button type="button" className="btn btn-ghost btn-sm text-danger" onClick={()=>remove(e)}>Excluir</button></>}</div></div>
+            <dl className="ws-fields">{module.fields.filter(f=>e.values[f.key]).map(f=><div key={f.key}><dt>{f.label}</dt><dd>{f.key==='referral'?(entries.find(x=>x.id===e.values[f.key])?.title??'Indicação removida'):e.values[f.key]}</dd></div>)}</dl>
+            {module.id==='support'&&(()=>{const a=frequency(entries,e.id);return <p className="item-text"><strong>Frequência:</strong> {a.rate===null?'Sem sessões':a.rate+'% ('+a.present+'/'+a.total+')'}</p>;})()}
+          </li>)}</ul></>}
       </div>
     </div>
   </section>;
