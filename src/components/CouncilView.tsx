@@ -97,7 +97,7 @@ export function CouncilView({ dataset, classFilter, onClassFilterChange, role, t
             <thead><tr><th>Estudante</th><th>RA</th><th>Projeto</th><th>Sinalização do conselho</th></tr></thead>
             <tbody>{students.map(s => {
               const ms = dataset.milestones.find(m => m.studentId === s.id);
-              return <tr key={s.id}><td>{s.fullName}</td><td>{s.raCode}</td><td>{ms ? MILESTONE_STATUS_LABELS[ms.stageStatus] : '—'}</td><td>{s.councilAlert ? 'Acompanhamento indicado' : 'Sem sinalização registrada'}</td></tr>;
+              return <tr key={s.id}><td>{s.fullName}</td><td>{s.raCode || '—'}</td><td>{ms ? MILESTONE_STATUS_LABELS[ms.stageStatus] : '—'}</td><td>{s.councilAlert ? 'Acompanhamento indicado' : 'Sem sinalização registrada'}</td></tr>;
             })}</tbody>
           </table>
         </div>

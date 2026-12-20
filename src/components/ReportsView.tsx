@@ -75,7 +75,7 @@ export function ReportsView({ dataset, fullDataset, scope, role, today, institut
             <label className="toolbar-field toolbar-grow" htmlFor="report-student-select">Estudante do relatório
               <select id="report-student-select" value={student ? student.id : ''} onChange={e => onStudentChange(e.target.value)}>
                 <option value="">Escolha um estudante</option>
-                {options.map(s => <option key={s.id} value={s.id}>{s.fullName} ({classLabel(s.classCode)} · {s.raCode})</option>)}
+                {options.map(s => <option key={s.id} value={s.id}>{s.fullName} ({classLabel(s.classCode)}{s.raCode ? ' · ' + s.raCode : ''})</option>)}
               </select>
             </label>
           </div>

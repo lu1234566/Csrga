@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { Lock, Menu, Plus, Save, UserRound, X } from 'lucide-react';
-import { addStudentRows, canRegisterStudents, type StudentRow } from './lib/studentRegistration';
+import { addStudentRows, canRegisterStudents, removeStudent, studentChanges, studentHasHistory, updateStudent, type StudentInput, type StudentRow } from './lib/studentRegistration';
 import { privateLinkMode } from './lib/privateLink';
 import { DOC_CHECK_MODULE, makeDocCheck, type DocCheckInput } from './lib/reconciliation';
 import { makeCouncilEntry, type CouncilDecisionDraft } from './lib/councilDecision';
@@ -36,7 +36,7 @@ import { AdminView, type AdminTab, type DataMode } from './components/AdminView'
 import { DietaryView } from './components/DietaryView';
 import { InstitutionalExport } from './components/InstitutionalExport';
 import { WorkspaceV2, type WorkspaceEntry } from './components/WorkspaceV2';
-import { StudentRegistration } from './components/StudentRegistration';
+import { StudentEditForm, StudentRegistration, type RegisterResult, type RegistrationTab } from './components/StudentRegistration';
 import { QuickRecordModal } from './components/QuickRecordModal';
 import { PresentationGuide, type PresentationStep } from './components/PresentationGuide';
 import { TeamPicker } from './components/TeamPicker';
@@ -86,7 +86,8 @@ function AppShell({ initialPrivateDataset, onCloseLink }: { initialPrivateDatase
   const [reportStudentId, setReportStudentId] = useState('');
   const [adminTab, setAdminTab] = useState<AdminTab>('students');
   const [quickRecord, setQuickRecord] = useState<{ open: boolean; studentId?: string }>({ open: false });
-  const [registrationOpen, setRegistrationOpen] = useState(false);
+  const [registrationTab, setRegistrationTab] = useState<RegistrationTab | null>(null);
+  const [editingStudentId, setEditingStudentId] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [guideOpen, setGuideOpen] = useState(false);
@@ -163,7 +164,7 @@ function AppShell({ initialPrivateDataset, onCloseLink }: { initialPrivateDatase
 
   const resetNavigation = (view: ActiveView = 'home') => {
     setActiveView(view); setClassFilter('ALL'); setClassFocus('all'); setClassTab('grid');
-    setSelectedStudentId(null); setOpenRecordOnStudent(false); setReportStudentId(''); setQuickRecord({ open: false }); setRegistrationOpen(false);
+    setSelectedStudentId(null); setOpenRecordOnStudent(false); setReportStudentId(''); setQuickRecord({ open: false }); setRegistrationTab(null); setEditingStudentId(null);
   };
 
   const handleChangeRole = (role: StaffRole) => {
@@ -251,14 +252,42 @@ function AppShell({ initialPrivateDataset, onCloseLink }: { initialPrivateDatase
   };
   const handleSignOut = () => { resetInstitutional(); void signOutStaff().catch(() => showToast('Dados ocultados, mas não foi possível confirmar a saída do Google.')); };
 
-  const handleStudentRegistration = (rows: StudentRow[], source: 'manual' | 'batch'): string | null => {
-    if (authUser || authLoading || !canRegisterStudents(activeRole)) return 'Cadastro indisponível neste perfil.';
+  const canManageStudents = canRegisterStudents(activeRole) && !authUser && !authLoading;
+  const handleStudentRegistration = (rows: StudentRow[], source: 'manual' | 'batch'): RegisterResult => {
+    if (!canManageStudents) return { error: 'Cadastro indisponível neste perfil.' };
     try {
       const next = addStudentRows(dataset, rows, source, activeRole);
       setDataset(next);
       appendAudit('CADASTRO_ESTUDANTES', 'student', 'registration', rows.length + ' cadastro(s) por ' + source);
+      return { ids: next.students.slice(dataset.students.length).map(s => s.id) };
+    } catch (err) { return { error: err instanceof Error ? err.message : 'Não foi possível cadastrar.' }; }
+  };
+  const handleStudentUpdate = (id: string, input: StudentInput): string | null => {
+    if (!canManageStudents) return 'Edição indisponível neste perfil.';
+    try {
+      const before = dataset.students.find(s => s.id === id);
+      const next = updateStudent(dataset, id, input, activeRole);
+      const after = next.students.find(s => s.id === id);
+      const changes = before && after ? studentChanges(before, after) : [];
+      setEditingStudentId(null);
+      if (!changes.length) { showToast('Nenhuma mudança no cadastro.'); return null; }
+      setDataset(next);
+      appendAudit('EDICAO_ESTUDANTE', 'student', id, 'Cadastro atualizado: ' + changes.join(', ') + '.');
+      showToast(`Cadastro de ${after?.fullName ?? 'estudante'} atualizado (${changes.join(', ')}).${isPrivate ? ' Salve as alterações no cofre.' : ''}`);
       return null;
-    } catch (err) { return err instanceof Error ? err.message : 'Não foi possível cadastrar.'; }
+    } catch (err) { return err instanceof Error ? err.message : 'Não foi possível salvar o cadastro.'; }
+  };
+  const handleStudentRemove = (id: string) => {
+    const student = dataset.students.find(s => s.id === id);
+    if (!canManageStudents || !student) return;
+    if (!window.confirm(`Excluir o cadastro de ${student.fullName}? Use só para corrigir um cadastro feito por engano.`)) return;
+    try {
+      setDataset(removeStudent(dataset, id, activeRole, workspaceEntries));
+      appendAudit('EXCLUSAO_ESTUDANTE', 'student', id, 'Cadastro sem histórico excluído.');
+      setEditingStudentId(null);
+      if (selectedStudentId === id) setSelectedStudentId(null);
+      showToast(`Cadastro de ${student.fullName} excluído.${isPrivate ? ' Salve as alterações no cofre.' : ''}`);
+    } catch (err) { showToast(err instanceof Error ? err.message : 'Não foi possível excluir.'); }
   };
 
   const handleCreateTimelineRecord = (input: Omit<TimelineRecord, 'id'>) => {
@@ -458,6 +487,8 @@ function AppShell({ initialPrivateDataset, onCloseLink }: { initialPrivateDatase
   const saveNotice = isPrivate ? 'Depois de salvar o registro, use "Salvar alterações" para gravá-lo no cofre.' : privateLinkMode ? 'Nesta sessão por convite, o registro não é salvo ao encerrar.' : undefined;
   const workspaceAvailable = !authUser && !eventsOnly;
   const quickStudent = quickRecord.studentId ? viewDataset.students.find(s => s.id === quickRecord.studentId) : undefined;
+  const editingStudent = editingStudentId ? dataset.students.find(s => s.id === editingStudentId) : undefined;
+  const registrationMode = privateLinkMode ? 'invite' : isPrivate ? 'vault' : 'demo';
 
   const modePill = {
     demo: 'Demonstração · dados fictícios', presentation: 'Apresentação · dados fictícios', local: 'Base real · cofre local',
@@ -510,9 +541,9 @@ function AppShell({ initialPrivateDataset, onCloseLink }: { initialPrivateDatase
           {view === 'classes' && <ClassesView dataset={viewDataset} classFilter={classFilter} onClassFilterChange={code => { setClassFilter(code); }}
             role={activeRole} today={today} coverage={coverage} target={contactTarget} onTargetChange={setContactTarget} me={me}
             focus={classFocus} onFocusChange={setClassFocus} tab={classTab} onTabChange={setClassTab}
-            canRecord={canCreateRecords} canRegister={canRegisterStudents(activeRole) && !authUser && !authLoading} sourceMode={dataset.sourceMode}
+            canRecord={canCreateRecords} canRegister={canManageStudents} sourceMode={dataset.sourceMode}
             onOpenStudent={student => openStudent(student)} onRecord={student => setQuickRecord({ open: true, studentId: student.id })}
-            onRegister={() => setRegistrationOpen(true)} onUpdateMilestoneStatus={handleUpdateMilestoneStatus}
+            onRegister={() => setRegistrationTab('manual')} onUpdateMilestoneStatus={handleUpdateMilestoneStatus}
             records={workspaceAvailable ? <WorkspaceV2 key={classFilter + '-' + activeRole} privateMode={isPrivate} linkMode={privateLinkMode}
               students={scopedDataset.students} role={activeRole} entries={workspaceEntries} onChange={setWorkspaceEntries} /> : undefined} />}
 
@@ -527,8 +558,9 @@ function AppShell({ initialPrivateDataset, onCloseLink }: { initialPrivateDatase
               onUpdateMilestoneStatus={handleUpdateMilestoneStatus} onUpdateSupportStatus={handleUpdateSupportStatus}
               onRequestPei={authUser ? fetchInstitutionalPei : undefined}
               onAuditSensitiveView={(stu, targetType, details) => appendAudit('CONSULTA_DADO_SENSIVEL', targetType, stu.id, details)}
-              onOpenFamilyReport={openFamilyReport} />
-            : <StudentPicker dataset={viewDataset} recent={recentStudents} onOpen={student => openStudent(student)} />)}
+              onOpenFamilyReport={openFamilyReport} onEditStudent={canManageStudents ? () => setEditingStudentId(selectedStudent.id) : undefined} />
+            : <StudentPicker dataset={viewDataset} recent={recentStudents} onOpen={student => openStudent(student)}
+              onRegister={canManageStudents ? () => setRegistrationTab('manual') : undefined} />)}
 
           {view === 'council' && <CouncilView dataset={viewDataset} classFilter={classFilter} onClassFilterChange={setClassFilter} role={activeRole} today={today} me={me}
             institutional={Boolean(authUser)} onOpenStudent={student => openStudent(student)} onConvokeSupport={handleConvokeSupport}
@@ -540,8 +572,9 @@ function AppShell({ initialPrivateDataset, onCloseLink }: { initialPrivateDatase
             onLogReportExport={(label, targetId) => appendAudit('EXPORTACAO_RELATORIO', 'report', targetId, label)} />}
 
           {view === 'admin' && <AdminView tab={adminTab} onTab={setAdminTab} dataMode={dataMode} dataset={viewDataset} role={activeRole}
-            classFilter={classFilter} entries={workspaceEntries} roleLocked={isPrivate || Boolean(authUser) || authLoading}
-            onRegister={handleStudentRegistration} onCheck={handleDocumentCheck} onChangeRole={handleChangeRole}
+            entries={workspaceEntries} roleLocked={isPrivate || Boolean(authUser) || authLoading}
+            onAddStudents={tab => setRegistrationTab(tab)} onEditStudent={student => setEditingStudentId(student.id)} onOpenStudent={student => openStudent(student)}
+            onCheck={handleDocumentCheck} onChangeRole={handleChangeRole}
             team={dataset.team ?? []} meId={me?.id} onSaveTeam={handleSaveTeam} onChooseMe={handleChooseMember}
             vault={{ exists: vaultExists, busy: vaultBusy, error: vaultError, dirty, onImport: (file, password) => void handlePrivateImport(file, password),
               onUnlock: password => void unlockPrivate(password), onDelete: () => void deletePrivate(), onSave: () => void savePrivate(), onLock: lockPrivate, onCloseInvite: onCloseLink }} />}
@@ -563,10 +596,17 @@ function AppShell({ initialPrivateDataset, onCloseLink }: { initialPrivateDatase
       <QuickGuide open={guideOpen} onClose={() => setGuideOpen(false)} role={activeRole} canManageTeam={canManageTeam}
         onGo={next => { setGuideOpen(false); if (next === 'team') openTeamAdmin(); else selectView(next); }} />
 
-      <Dialog open={registrationOpen} title="Cadastrar estudante" size="lg" onClose={() => setRegistrationOpen(false)}
+      <Dialog open={registrationTab !== null && canManageStudents} title="Cadastrar estudante" size="lg" onClose={() => setRegistrationTab(null)}
         description="Um por vez ou por planilha do modelo.">
-        <StudentRegistration students={dataset.students} classFilter={classFilter} mode={privateLinkMode ? 'invite' : isPrivate ? 'vault' : 'demo'}
-          onRegister={handleStudentRegistration} onDone={() => setRegistrationOpen(false)} />
+        <StudentRegistration key={registrationTab ?? 'closed'} students={dataset.students} classFilter={classFilter} mode={registrationMode}
+          initialTab={registrationTab ?? 'manual'} onRegister={handleStudentRegistration} onDone={() => setRegistrationTab(null)}
+          onOpenStudent={id => { const student = dataset.students.find(s => s.id === id); setRegistrationTab(null); if (student) openStudent(student); }} />
+      </Dialog>
+      <Dialog open={Boolean(editingStudent) && canManageStudents} title="Editar cadastro" size="lg" onClose={() => setEditingStudentId(null)}
+        description={editingStudent ? editingStudent.fullName : undefined}>
+        {editingStudent && <StudentEditForm key={editingStudent.id} student={editingStudent} students={dataset.students} mode={registrationMode}
+          onSave={input => handleStudentUpdate(editingStudent.id, input)} onCancel={() => setEditingStudentId(null)}
+          onDelete={studentHasHistory(dataset, editingStudent.id, workspaceEntries) ? undefined : () => handleStudentRemove(editingStudent.id)} />}
       </Dialog>
     </div>
   );

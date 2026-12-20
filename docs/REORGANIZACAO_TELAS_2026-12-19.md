@@ -11,7 +11,7 @@ A navegação anterior tinha várias portas para a mesma informação (Caderno, 
 | **Estudante** | O que sei sobre esta pessoa? | Busca com “Abertos recentemente”; ficha com linha do tempo, projetos e conselho, apoios e cuidado, documentos, planilha de origem e registros detalhados; anterior/próximo da turma. |
 | **Conselho** | Quem precisa de apoio e o que foi decidido? | Sinalizados sem apoio (convocar por disciplina), decisões com responsável e prazo, pauta para imprimir. |
 | **Relatórios** | O que preciso entregar? | Relatório individual (família ou interno), PDFs por turma em ZIP, orientações alimentares para eventos. |
-| **Administração** | Como entram e saem os dados? | Cadastro de estudantes (um a um ou planilha), base real e cofre, conferência das planilhas, perfis e auditoria. Só para coordenação. |
+| **Administração** | Como entram e saem os dados? | Lista de estudantes com cadastro (um a um ou planilha) e edição, base real e cofre, conferência das planilhas, perfis e auditoria. Só para coordenação. |
 
 O perfil **Apoio / Eventos** vê apenas **Restrições alimentares**.
 

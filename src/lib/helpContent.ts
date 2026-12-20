@@ -55,6 +55,7 @@ export const SCREEN_HELP: Record<HelpScreen, { label: string; where: string; ste
     where: 'Equipe, cadastro de estudantes, base de dados e auditoria. Só a coordenação vê esta tela.',
     steps: [
       'Cadastre a equipe uma vez, na aba “Equipe”. Depois cada pessoa escolhe o próprio nome no topo.',
+      'Na aba “Estudantes”, cadastre alunos novos, importe a planilha ou clique em “Editar” para corrigir um cadastro.',
       'Na base real, depois de qualquer mudança, clique em “Salvar alterações” no topo.',
       '“Perfis e auditoria” mostra quem fez o quê e quando.',
     ],
@@ -83,6 +84,11 @@ export const COMMON_TASKS: { title: string; steps: string[]; go?: HelpScreen }[]
     'Abra Conselho e escolha a turma.',
     'Registre cada decisão com responsável e prazo.',
     'Clique em “Imprimir pauta”.',
+  ] },
+  { title: 'Cadastrar ou corrigir um estudante', go: 'admin', steps: [
+    'Abra Administração, aba “Estudantes”.',
+    'Para um aluno novo, clique em “Cadastrar estudante” (ou em “Importar planilha” para vários). Só nome, turma e ano letivo são obrigatórios.',
+    'Para corrigir nome, turma ou situação, clique em “Editar” na lista ou em “Editar cadastro” na ficha. Quem saiu da escola fica como “Transferido”, e o histórico continua guardado.',
   ] },
   { title: 'Guardar o trabalho na base real', steps: [
     'Depois de registrar, clique em “Salvar alterações” no topo.',

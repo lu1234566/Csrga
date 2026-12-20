@@ -8,22 +8,30 @@ const openAdminTab = async (page: Page, tab: string | RegExp) => {
   await page.getByRole('tab', { name: tab }).click();
 };
 
-test('cadastro individual: erros por campo, etapa sem turma, RA duplicado e sucesso', async ({ page }) => {
-  await page.goto('/');
+/** Abre Administração › Estudantes e a janela de cadastro na aba pedida. */
+const openRegistration = async (page: Page, button: 'Cadastrar estudante' | 'Importar planilha' = 'Cadastrar estudante') => {
   await openAdminTab(page, 'Estudantes');
-  const registration = page.getByRole('region', { name: 'Cadastro de estudantes' });
+  await page.getByRole('region', { name: 'Estudantes', exact: true }).getByRole('button', { name: button }).click();
+  const dialog = page.getByRole('dialog', { name: 'Cadastrar estudante' });
+  return { dialog, registration: dialog.getByRole('region', { name: 'Cadastro de estudantes' }) };
+};
+const directory = (page: Page) => page.getByRole('region', { name: 'Estudantes', exact: true });
+
+test('cadastro individual: erros por campo, RA opcional, etapa sem turma, duplicados e sucesso', async ({ page }) => {
+  await page.goto('/');
+  const { dialog, registration } = await openRegistration(page);
   const form = registration.getByRole('form', { name: 'Novo estudante' });
   await form.getByLabel('Ano letivo').fill('');
   await form.getByRole('button', { name: 'Confirmar cadastro' }).click();
   await expect(form.getByLabel('Nome completo')).toHaveAttribute('aria-invalid', 'true');
   await expect(form.getByLabel('Nome completo')).toBeFocused();
-  await expect(form.getByText('RA: 4 a 24 letras, números ou hífens.')).toBeVisible();
   await expect(form.getByText('Turma inválida.')).toBeVisible();
   await expect(form.getByText('Ano letivo: 2024 a 2035.')).toBeVisible();
+  await expect(form.getByRole('textbox', { name: 'RA (opcional)' })).not.toHaveAttribute('aria-invalid', 'true');
 
   await form.getByLabel('Nome completo').fill('Aluna Fictícia Individual');
   await expect(form.getByLabel('Nome completo')).not.toHaveAttribute('aria-invalid', 'true');
-  await form.getByRole('textbox', { name: 'RA', exact: true }).fill('TEST-1234');
+  await form.getByRole('textbox', { name: 'RA (opcional)' }).fill('12');
   await form.getByLabel('Ano letivo').fill('2026');
   await expect(form.getByLabel('Etapa')).toBeDisabled();
   await form.getByLabel('Turma').selectOption('1MIN1');
@@ -33,25 +41,33 @@ test('cadastro individual: erros por campo, etapa sem turma, RA duplicado e suce
   await form.getByLabel('Etapa').selectOption('');
   await form.getByRole('button', { name: 'Confirmar cadastro' }).click();
   await expect(form.getByLabel('Etapa')).toHaveAttribute('aria-invalid', 'true');
+  await expect(form.getByText('RA: 4 a 24 letras, números ou hífens.')).toBeVisible();
+  await form.getByRole('textbox', { name: 'RA (opcional)' }).fill('');
   await form.getByLabel('Etapa').selectOption('DP');
   await form.getByLabel('E-mail institucional').fill('isso-nao-e-email');
   await form.getByRole('button', { name: 'Confirmar cadastro' }).click();
   await expect(form.getByText('E-mail inválido.')).toBeVisible();
-  await form.getByLabel('E-mail institucional').fill('');
+  await form.getByLabel('E-mail institucional').fill('aluna.individual@escola.invalid');
   await form.getByText('Interesses, clubs e olimpíadas (opcional)').click();
   await form.getByLabel('Áreas de interesse').fill('Robótica | Música');
   await form.getByRole('button', { name: 'Confirmar cadastro' }).click();
-  await expect(registration.getByRole('status')).toContainText('1 estudante(s)');
+  await expect(registration.getByRole('status')).toContainText('Aluna Fictícia Individual cadastrado(a).');
   await expect(form.getByLabel('Nome completo')).toHaveValue('');
   await expect(form.getByLabel('Turma')).toHaveValue('SEM_TURMA');
 
-  await form.getByLabel('Nome completo').fill('Outra Pessoa Fictícia');
-  await form.getByRole('textbox', { name: 'RA', exact: true }).fill('TEST-1234');
+  // Mesmo e-mail e mesmo nome na mesma turma e ano são barrados, mesmo sem RA.
+  await form.getByLabel('Nome completo').fill('Aluna Fictícia Individual');
+  await form.getByLabel('E-mail institucional').fill('aluna.individual@escola.invalid');
   await form.getByLabel('Etapa').selectOption('DP');
   await form.getByRole('button', { name: 'Confirmar cadastro' }).click();
-  await expect(form.getByText('RA já cadastrado ou repetido no lote.')).toBeVisible();
+  await expect(form.getByText('E-mail já cadastrado ou repetido no lote.')).toBeVisible();
+  await expect(form.getByText(/Mesmo nome, turma e ano já encontrado/)).toBeVisible();
 
-  // O estudante novo aparece na Turma com os interesses pesquisáveis.
+  // A nova estudante entra na lista da Administração e na Turma, com os interesses pesquisáveis.
+  await dialog.getByRole('button', { name: 'Fechar cadastrar estudante' }).click();
+  await directory(page).getByLabel('Buscar estudante').fill('aluna.individual');
+  await expect(directory(page).getByRole('row', { name: /Aluna Fictícia Individual/ })).toContainText('Sem turma');
+  await expect(directory(page).getByRole('row', { name: /Aluna Fictícia Individual/ })).toContainText('—');
   await nav(page, 'Turmas').click();
   await page.getByLabel('Buscar na turma').fill('robótica');
   await expect(page.getByRole('button', { name: 'Aluna Fictícia Individual', exact: true })).toBeVisible();
@@ -59,26 +75,25 @@ test('cadastro individual: erros por campo, etapa sem turma, RA duplicado e suce
 
 test('cadastro por planilha: prévia, importação e bloqueio de duplicados', async ({ page }) => {
   await page.goto('/');
-  await openAdminTab(page, 'Estudantes');
-  const registration = page.getByRole('region', { name: 'Cadastro de estudantes' });
-  await registration.getByRole('button', { name: 'Importar planilha' }).click();
-  const csv = STUDENT_HEADERS.join(';') + '\nAluno Fictício Lote;TEST-5678;;2MIN1;2027;DP;ativo;;;\n';
+  const { registration } = await openRegistration(page, 'Importar planilha');
+  await expect(registration.getByRole('button', { name: 'Importar planilha' })).toHaveAttribute('aria-pressed', 'true');
+  const csv = STUDENT_HEADERS.join(';') + '\nAluno Fictício Lote;TEST-5678;;2MIN1;2027;DP;ativo;;;\nAluna Fictícia Sem RA;;;2MIN1;2027;DP;;;;\n';
   await registration.getByLabel('Selecionar planilha').setInputFiles({ name: 'teste.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
-  await expect(registration.getByText('1 válidas')).toBeVisible();
+  await expect(registration.getByText('2 válidas')).toBeVisible();
   await expect(registration.getByRole('list', { name: 'Prévia da importação' })).toContainText('Pronto para cadastrar');
-  await registration.getByRole('button', { name: 'Confirmar importação de 1 estudantes' }).click();
-  await expect(registration.getByRole('status')).toContainText('1 estudante(s)');
+  await registration.getByRole('button', { name: 'Confirmar importação de 2 estudantes' }).click();
+  await expect(registration.getByRole('status')).toContainText('2 estudante(s)');
   await registration.getByLabel('Selecionar planilha').setInputFiles({ name: 'teste.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
-  await expect(registration.getByText('1 com pendências')).toBeVisible();
+  await expect(registration.getByText('2 com pendências')).toBeVisible();
   await expect(registration.getByText('RA já cadastrado ou repetido no lote.')).toBeVisible();
-  await expect(registration.getByRole('button', { name: 'Confirmar importação de 1 estudantes' })).toBeDisabled();
+  await expect(registration.getByRole('button', { name: 'Confirmar importação de 2 estudantes' })).toBeDisabled();
   await registration.getByRole('button', { name: 'Descartar arquivo' }).click();
   await expect(registration.getByRole('list', { name: 'Prévia da importação' })).toHaveCount(0);
   await registration.getByLabel('Selecionar planilha').setInputFiles({ name: 'ruim.csv', mimeType: 'text/csv', buffer: Buffer.from('coluna;errada\nx;y\n') });
   await expect(registration.getByRole('alert')).toContainText('Cabeçalhos inválidos');
 });
 
-test('cadastro pela Turma abre em diálogo e fecha ao concluir', async ({ page }) => {
+test('cadastro pela Turma abre em diálogo, sem RA, e leva à ficha nova', async ({ page }) => {
   await page.goto('/');
   await nav(page, 'Turmas').click();
   await page.locator('#class-select').selectOption('2MIN1');
@@ -86,15 +101,125 @@ test('cadastro pela Turma abre em diálogo e fecha ao concluir', async ({ page }
   const dialog = page.getByRole('dialog', { name: 'Cadastrar estudante' });
   await expect(dialog.getByLabel('Turma')).toHaveValue('2MIN1');
   await dialog.getByLabel('Nome completo').fill('Estudante Fictício Diálogo');
-  await dialog.getByRole('textbox', { name: 'RA', exact: true }).fill('TEST-9012');
   await dialog.getByRole('button', { name: 'Confirmar cadastro' }).click();
-  await expect(dialog.getByRole('status')).toContainText('1 estudante(s)');
+  await expect(dialog.getByRole('status')).toContainText('Estudante Fictício Diálogo cadastrado(a).');
   await dialog.getByRole('button', { name: 'Concluir' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Estudante Fictício Diálogo', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Cadastrar estudante' }).click();
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Cadastrar estudante' }).click();
+  await dialog.getByLabel('Nome completo').fill('Outro Estudante Fictício');
+  await dialog.getByRole('button', { name: 'Confirmar cadastro' }).click();
+  await dialog.getByRole('button', { name: 'Abrir ficha' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1, name: 'Outro Estudante Fictício' })).toBeVisible();
+  await expect(page.locator('.student-head .page-kicker')).toHaveText('2MIN1 · DP');
+});
+
+test('edição pela lista: corrige nome, muda de turma e marca transferência', async ({ page }) => {
+  await page.goto('/');
+  await openAdminTab(page, 'Estudantes');
+  await directory(page).getByLabel('Buscar estudante').fill('arthur mendes');
+  await directory(page).getByRole('button', { name: 'Editar cadastro de Arthur Mendes' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Editar cadastro' });
+  const form = dialog.getByRole('form', { name: 'Editar cadastro' });
+  await expect(form.getByLabel('Nome completo')).toHaveValue('Arthur Mendes');
+  await expect(form.getByLabel('Turma')).toHaveValue('1MIN1');
+  await expect(form.getByText('Este cadastro já tem histórico e não pode ser excluído.', { exact: false })).toBeVisible();
+  await expect(form.getByRole('button', { name: 'Excluir cadastro' })).toHaveCount(0);
+
+  await form.getByLabel('Nome completo').fill('');
+  await form.getByRole('button', { name: 'Salvar alterações' }).click();
+  await expect(form.getByLabel('Nome completo')).toHaveAttribute('aria-invalid', 'true');
+  await expect(form.getByLabel('Nome completo')).toBeFocused();
+  await form.getByLabel('Nome completo').fill('Arthur Mendes Fictício');
+  await form.getByRole('textbox', { name: 'RA (opcional)' }).fill('RA26001');
+  await form.getByRole('button', { name: 'Salvar alterações' }).click();
+  await expect(form.getByText('RA já cadastrado ou repetido no lote.')).toBeVisible();
+  await form.getByRole('textbox', { name: 'RA (opcional)' }).fill('RA26002');
+  await form.getByLabel('Turma').selectOption('2MIN1');
+  await expect(form.getByLabel('Etapa')).toHaveValue('DP');
+  await expect(form.getByText('Ao mudar de turma, projetos, apoios e documentos acompanham o estudante.', { exact: false })).toBeVisible();
+  await form.getByLabel('Situação').selectOption('transferido');
+  await form.getByRole('button', { name: 'Salvar alterações' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('status').filter({ hasText: 'Cadastro de Arthur Mendes Fictício atualizado (nome, turma, etapa, situação).' })).toBeVisible();
+
+  await directory(page).getByLabel('Buscar estudante').fill('arthur');
+  const row = directory(page).getByRole('row', { name: /Arthur Mendes Fictício/ });
+  await expect(row).toContainText('2MIN1 · DP');
+  await expect(row).toContainText('Transferido');
+  await directory(page).getByLabel('Situação').selectOption('ativo');
+  await expect(row).toHaveCount(0);
+  await directory(page).getByLabel('Situação').selectOption('transferido');
+  await row.getByRole('button', { name: 'Abrir ficha de Arthur Mendes Fictício' }).click();
+  await expect(page.locator('.student-head .page-kicker')).toHaveText('2MIN1 · DP · RA RA26002 · transferido');
+
+  await openAdminTab(page, /^Perfis e auditoria/);
+  await expect(page.getByText('Cadastro atualizado: nome, turma, etapa, situação.')).toBeVisible();
+});
+
+test('ficha e busca: editar cadastro, cadastrar quem não foi encontrado e excluir cadastro feito por engano', async ({ page }) => {
+  await page.goto('/');
+  await nav(page, 'Estudante').click();
+  await page.getByLabel('Buscar estudante').fill('Pessoa Que Não Existe');
+  await page.getByRole('button', { name: 'cadastre aqui' }).click();
+  const create = page.getByRole('dialog', { name: 'Cadastrar estudante' });
+  await create.getByLabel('Nome completo').fill('Cadastro Por Engano');
+  await create.getByLabel('Turma').selectOption('3MIN1');
+  await create.getByRole('button', { name: 'Confirmar cadastro' }).click();
+  await create.getByRole('button', { name: 'Abrir ficha' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Cadastro Por Engano' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Editar cadastro' }).click();
+  const edit = page.getByRole('dialog', { name: 'Editar cadastro' });
+  await edit.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(edit).toHaveCount(0);
+  await page.getByRole('button', { name: 'Editar cadastro' }).click();
+  await edit.getByRole('button', { name: 'Salvar alterações' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Nenhuma mudança no cadastro.' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Editar cadastro' }).click();
+  page.once('dialog', confirm => { expect(confirm.message()).toContain('Excluir o cadastro de Cadastro Por Engano'); void confirm.accept(); });
+  await edit.getByRole('button', { name: 'Excluir cadastro' }).click();
+  await expect(edit).toHaveCount(0);
+  await expect(page.getByRole('status').filter({ hasText: 'Cadastro de Cadastro Por Engano excluído.' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Abrir a ficha de um estudante' })).toBeVisible();
+  await page.getByLabel('Buscar estudante').fill('Cadastro Por Engano');
+  await expect(page.getByText('Nenhum estudante encontrado')).toBeVisible();
+
+  // Outros perfis não veem cadastro nem edição.
+  await page.locator('#role-switcher').selectOption('mentor');
+  await nav(page, 'Estudante').click();
+  await expect(page.getByRole('button', { name: 'Cadastrar estudante' })).toHaveCount(0);
+  await page.getByLabel('Buscar estudante').fill('Helena');
+  await page.getByRole('button', { name: /Helena Carvalho Cavalcanti/ }).first().click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Helena Carvalho Cavalcanti' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Editar cadastro' })).toHaveCount(0);
+});
+
+test('cofre: cadastro e edição continuam depois de salvar e desbloquear', async ({ page }) => {
+  await importVault(page);
+  const { dialog } = await openRegistration(page);
+  await dialog.getByLabel('Nome completo').fill('Pessoa Nova Fictícia');
+  await dialog.getByLabel('Turma').selectOption('2MIN2');
+  await dialog.getByRole('button', { name: 'Confirmar cadastro' }).click();
+  await expect(dialog.getByRole('status')).toContainText('Salve as alterações no cofre.');
+  await dialog.getByRole('button', { name: 'Concluir' }).click();
+  await directory(page).getByRole('button', { name: 'Editar cadastro de Pessoa Fictícia' }).click();
+  const edit = page.getByRole('dialog', { name: 'Editar cadastro' });
+  await expect(edit.getByRole('button', { name: 'Excluir cadastro' })).toHaveCount(1);
+  await edit.getByLabel('E-mail institucional').fill('pessoa.ficticia@escola.invalid');
+  await edit.getByRole('button', { name: 'Salvar alterações' }).click();
+  await saveVault(page);
+  await reloadAndUnlock(page);
+  await openAdminTab(page, 'Estudantes');
+  await expect(directory(page)).toContainText('2 na base aberta');
+  await expect(directory(page).getByRole('row', { name: /Pessoa Nova Fictícia/ })).toContainText('2MIN2 · DP');
+  await expect(directory(page).getByRole('row', { name: /^Pessoa Fictícia/ })).toContainText('pessoa.ficticia@escola.invalid');
 });
 
 test('perfis: testar perfil pela tabela troca a visão; auditoria restrita', async ({ page }) => {

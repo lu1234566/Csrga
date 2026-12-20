@@ -1,11 +1,11 @@
 import { useId, useState, type FormEvent } from 'react';
 import { Lock, LockOpen, Save, ShieldCheck, Trash2 } from 'lucide-react';
-import type { ClassCode, HubDataset, StaffRole, TeamMember } from '../types/pedagogical';
-import type { StudentRow } from '../lib/studentRegistration';
+import type { HubDataset, StaffRole, Student, TeamMember } from '../types/pedagogical';
 import type { DocCheckInput } from '../lib/reconciliation';
 import { canViewAuditLogs, ROLE_LABELS } from '../lib/pedagogicalLogic';
 import type { WorkspaceEntry } from './WorkspaceV2';
-import { StudentRegistration } from './StudentRegistration';
+import { StudentDirectory } from './StudentDirectory';
+import type { RegistrationTab } from './StudentRegistration';
 import { ImportReconciliation } from './ImportReconciliation';
 import { TeamPanel } from './TeamPanel';
 import { EmptyState, Field, PageHelp, Tabs, describedBy } from './ui';
@@ -22,9 +22,11 @@ export type VaultControls = {
 
 type Props = {
   tab: AdminTab; onTab: (tab: AdminTab) => void; dataMode: DataMode;
-  dataset: HubDataset; role: StaffRole; classFilter: ClassCode | 'ALL';
+  dataset: HubDataset; role: StaffRole;
   entries: WorkspaceEntry[]; vault: VaultControls; roleLocked: boolean;
-  onRegister: (rows: StudentRow[], source: 'manual' | 'batch') => string | null;
+  onAddStudents: (tab: RegistrationTab) => void;
+  onEditStudent: (student: Student) => void;
+  onOpenStudent: (student: Student) => void;
   onCheck: (input: DocCheckInput) => void;
   onChangeRole: (role: StaffRole) => void;
   team: TeamMember[]; meId?: string;
@@ -39,7 +41,7 @@ const RBAC: { role: StaffRole; canSee: string; canEdit: string }[] = [
   { role: 'apoio_eventos', canSee: 'Somente a lista de restrições alimentares e alergias.', canEdit: 'Nada: somente leitura.' },
 ];
 
-export function AdminView({ tab, onTab, dataMode, dataset, role, classFilter, entries, vault, roleLocked, onRegister, onCheck, onChangeRole, team, meId, onSaveTeam, onChooseMe }: Props) {
+export function AdminView({ tab, onTab, dataMode, dataset, role, entries, vault, roleLocked, onAddStudents, onEditStudent, onOpenStudent, onCheck, onChangeRole, team, meId, onSaveTeam, onChooseMe }: Props) {
   const institutional = dataMode === 'institutional';
   const current: AdminTab = institutional && (tab === 'students' || tab === 'review' || tab === 'team') ? 'data' : tab;
   return <section className="page" aria-labelledby="admin-title">
@@ -47,7 +49,7 @@ export function AdminView({ tab, onTab, dataMode, dataset, role, classFilter, en
       <div className="min-w-0">
         <p className="page-kicker">Administração</p>
         <h1 id="admin-title">Dados, cadastro e controle de acesso</h1>
-        <p className="page-description">Tarefas da coordenação: cadastrar a equipe e os estudantes, abrir ou salvar a base real, conferir a importação e consultar a auditoria.</p>
+        <p className="page-description">Tarefas da coordenação: cadastrar e editar a equipe e os estudantes, abrir ou salvar a base real, conferir a importação e consultar a auditoria.</p>
         <PageHelp screen="admin" />
       </div>
     </header>
@@ -59,11 +61,7 @@ export function AdminView({ tab, onTab, dataMode, dataset, role, classFilter, en
       { id: 'access', label: `Perfis e auditoria (${dataset.auditLogs.length})` },
     ]} />
     <div id="admin-panel" role="tabpanel" aria-labelledby={'admin-tab-' + current} className="stack">
-      {current === 'students' && <section className="card" aria-labelledby="admin-students-title">
-        <div className="card-head"><div><h2 id="admin-students-title">Cadastrar estudantes</h2><p>{dataset.students.length} estudantes na base aberta.</p></div></div>
-        <StudentRegistration students={dataset.students} classFilter={classFilter}
-          mode={dataMode === 'invite' ? 'invite' : dataMode === 'local' ? 'vault' : 'demo'} onRegister={onRegister} />
-      </section>}
+      {current === 'students' && <StudentDirectory students={dataset.students} onAdd={onAddStudents} onEdit={onEditStudent} onOpen={onOpenStudent} />}
       {current === 'team' && dataMode !== 'institutional' && <TeamPanel team={team} meId={meId} mode={dataMode} onSave={onSaveTeam} onChooseMe={onChooseMe} />}
       {current === 'data' && <VaultPanel mode={dataMode} vault={vault} studentCount={dataset.students.length} />}
       {current === 'review' && <ImportReconciliation dataset={dataset} entries={entries} onCheck={onCheck} />}

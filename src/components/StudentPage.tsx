@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowLeft, Check, CheckCircle2, ChevronLeft, ChevronRight, Copy, ExternalLink, Eye, FileText, Lock, Plus } from 'lucide-react';
+import { ArrowLeft, Check, CheckCircle2, ChevronLeft, ChevronRight, Copy, ExternalLink, Eye, FileText, Lock, Pencil, Plus } from 'lucide-react';
 import type { AcademicMilestone, HubDataset, MilestoneStatus, PeiRecord, StaffRole, Student, SupportStatus, TeamMember, TimelineCategory, TimelineRecord } from '../types/pedagogical';
 import {
   canEditMilestones, canEditSupportPlans, canViewAlert, canViewPeiFlag, canViewPeiSummary, canViewTimelineRecord,
@@ -36,6 +36,8 @@ interface Props {
   onRequestPei?: (studentId: string) => Promise<PeiRecord | null>;
   onAuditSensitiveView: (student: Student, targetType: string, details: string) => void;
   onOpenFamilyReport: (studentId: string) => void;
+  /** Present when this profile may edit the student's registration. */
+  onEditStudent?: () => void;
   me?: TeamMember;
   defaultOwner?: string;
 }
@@ -103,7 +105,7 @@ export function StudentPage(props: Props) {
       <div className="student-id">
         <span className="avatar" aria-hidden="true">{initials(student.fullName)}</span>
         <div className="min-w-0">
-          <p className="page-kicker">{classLabel(student.classCode)} · {student.programStage} · RA {student.raCode}{student.status !== 'ativo' ? ' · transferido' : ''}</p>
+          <p className="page-kicker">{classLabel(student.classCode)} · {student.programStage}{student.raCode ? ' · RA ' + student.raCode : ''}{student.status !== 'ativo' ? ' · transferido' : ''}</p>
           <h1 id="student-title">{student.fullName}</h1>
           <p className="student-meta">
             {student.institutionalEmail && <button type="button" className="link-btn" onClick={() => void copyEmail()} aria-label={'Copiar e-mail de ' + student.fullName}>
@@ -115,6 +117,7 @@ export function StudentPage(props: Props) {
       <div className="page-actions">
         {allowed.length > 0 && <button type="button" className="btn btn-primary" onClick={startRecord}><Plus size={16} aria-hidden="true" /> Registrar</button>}
         {!onRequestPei && <button type="button" className="btn btn-secondary" onClick={() => onOpenFamilyReport(student.id)}><FileText size={16} aria-hidden="true" /> Relatório PDF</button>}
+        {props.onEditStudent && <button type="button" className="btn btn-ghost" onClick={props.onEditStudent}><Pencil size={16} aria-hidden="true" /> Editar cadastro</button>}
       </div>
     </header>
 

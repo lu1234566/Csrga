@@ -28,3 +28,5 @@ A logo fornecida é usada na navegação e nos relatórios. Não se presume apro
 O menu tem seis telas: **Início** (o que precisa de atenção hoje), **Turmas** (grade com o último contato de cada estudante), **Estudante** (ficha única), **Conselho**, **Relatórios** e **Administração** (cadastro, cofre e auditoria). Veja [reorganização em seis telas](docs/REORGANIZACAO_TELAS_2026-12-19.md).
 
 Cada pessoa da coordenação escolhe o próprio nome no topo (**Quem está usando?**) e o Início passa a mostrar **Meu trabalho**, com atalhos para as tarefas comuns. A equipe é cadastrada em Administração › Equipe. Cada tela tem **Como usar esta tela**, e o **Guia rápido** fica no menu lateral. Veja [área por pessoa](docs/AREA_POR_PESSOA.md) e o [guia rápido para imprimir](docs/GUIA_RAPIDO_COORDENACAO.md).
+
+Os estudantes ficam em Administração › Estudantes: uma lista com busca e filtros, onde a coordenação cadastra (um por vez ou por planilha) e corrige cadastros. Só nome, turma e ano letivo são obrigatórios; o RA é opcional. Veja [cadastro de estudantes](docs/CADASTRO_ESTUDANTES.md).

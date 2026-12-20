@@ -19,7 +19,7 @@ Se o seu nome não aparece na lista, peça à coordenação geral para cadastrá
 | **Estudante** | A ficha completa de um estudante: linha do tempo, projetos, apoios e documentos. |
 | **Conselho** | Preparar e fechar o conselho de classe. |
 | **Relatórios** | PDFs para reunião com a família, para a turma inteira e listas para eventos. |
-| **Administração** | Equipe, cadastro de estudantes, base de dados e auditoria. Só a coordenação vê. |
+| **Administração** | Equipe, cadastro e edição de estudantes, base de dados e auditoria. Só a coordenação vê. |
 
 ## Tarefas comuns
 
