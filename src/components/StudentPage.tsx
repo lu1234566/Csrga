@@ -26,7 +26,7 @@ interface Props {
   backLabel: string;
   openNewRecordInitially?: boolean;
   saveNotice?: string;
-  workspace?: { entries: WorkspaceEntry[]; onChange: React.Dispatch<React.SetStateAction<WorkspaceEntry[]>>; privateMode: boolean; linkMode: boolean; students: Student[] };
+  workspace?: { entries: WorkspaceEntry[]; onChange: React.Dispatch<React.SetStateAction<WorkspaceEntry[]>>; privateMode: boolean; linkMode: boolean; shared?: boolean; students: Student[] };
   onBack: () => void;
   onNavigate: (student: Student) => void;
   onCreateTimelineRecord: (record: Omit<TimelineRecord, 'id'>) => void;
@@ -266,7 +266,7 @@ export function StudentPage(props: Props) {
         })}</ul>
       </section>}
 
-      {tab === 'records' && props.workspace && <WorkspaceV2 key={student.id} compact fixedStudentId={student.id} privateMode={props.workspace.privateMode} linkMode={props.workspace.linkMode}
+      {tab === 'records' && props.workspace && <WorkspaceV2 key={student.id} compact fixedStudentId={student.id} privateMode={props.workspace.privateMode} linkMode={props.workspace.linkMode} shared={props.workspace.shared}
         students={props.workspace.students} role={activeRole} entries={props.workspace.entries} onChange={props.workspace.onChange} />}
     </div>
   </section>;

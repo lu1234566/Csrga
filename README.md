@@ -9,18 +9,19 @@ bun run lint
 bun run build
 bun test
 python -m unittest discover -s scripts -v
-node --test functions/policy.test.cjs
 bunx playwright install chromium --only-shell
 bun run test:e2e
+bun run test:rules
+bun run test:shared
 bun run dev
 ```
 
-O Playwright roda contra o build de demonstração em loopback. Os perfis de mentoria, professor, coordenação e eventos nessa suíte são simulações, não credenciais reais. A suíte de regras do Firestore usa apenas um projeto demo no emulador; ver [especificação de segurança](security_spec.md). Para ajustar o navegador da suíte, use `PLAYWRIGHT_CHROMIUM_EXECUTABLE`.
+O Playwright roda contra o build de demonstração em loopback. Os perfis de mentoria, professor, coordenação e eventos nessa suíte são simulações, não credenciais reais. As suítes `test:rules` e `test:shared` usam apenas os emuladores do Firebase, com o projeto fictício `demo-mentoria360` e contas fictícias (exigem Java); ver [base compartilhada](docs/BASE_COMPARTILHADA.md). Para ajustar o navegador da suíte, use `PLAYWRIGHT_CHROMIUM_EXECUTABLE`.
 
 ## Modos
 - **Demonstração:** as seis telas, filtros, relatórios e simulação de perfis. Os registros detalhados (matrículas, reuniões, apoios, projetos, college) são projetados no Início, na Turma, na ficha e no Conselho sem armazenar uma cópia por tela.
 - **Cofre local:** [importação revisada](docs/IMPORTACAO_LOCAL.md) e [salvamento cifrado](docs/COFRE_LOCAL.md) em equipamento/origem autorizados. Sem login ou sincronização. Privacidade do processamento não implica autorização de uso de dados.
-- **Institucional (desligado por padrão):** configure um Firebase isolado conforme [segurança](security_spec.md). O servidor decide papel e turmas, registra consultas sensíveis e exportações, e as regras validam registros filhos sem regravar a ficha do estudante. A Gestão V2 institucional e a impressão familiar institucional não estão liberadas. Não há homologação nem implantação automática.
+- **Base compartilhada (desligada por padrão):** cada pessoa da coordenação entra com a conta Google da escola e as alterações vão para o Firestore da escola, com salvamento automático e atualização em tempo real para todos. Acesso só para os e-mails liberados na Equipe, do mesmo domínio. Configuração, limites e testes em [base compartilhada](docs/BASE_COMPARTILHADA.md); regras e riscos em [segurança](security_spec.md). Não há homologação nem implantação automática.
 
 A logo fornecida é usada na navegação e nos relatórios. Não se presume aprovação institucional de um deploy por constar a identidade visual.
 

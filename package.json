@@ -12,7 +12,9 @@
     "test": "bun test src",
     "lint:app": "eslint src",
     "lint:rules": "eslint firestore.rules",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:rules": "npx -y firebase-tools@14 emulators:exec --project demo-mentoria360 --only firestore \"node --test tests/firestore.rules.emulator.cjs\"",
+    "test:shared": "npx -y firebase-tools@14 emulators:exec --project demo-mentoria360 --only auth,firestore \"playwright test -c playwright.shared.config.ts\""
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",

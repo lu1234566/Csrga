@@ -47,7 +47,7 @@ Um cadastro é barrado quando repete o RA ou o e-mail de outro estudante, ou qua
 - **Base real no cofre:** use **Salvar alterações** no topo depois de cadastrar, editar ou excluir.
 - **Sessão por convite:** as mudanças valem só enquanto a sessão estiver aberta.
 - **Demonstração:** use só dados fictícios.
-- **Sessão institucional (Google):** cadastro e edição não estão disponíveis até existir gravação central com controle de duplicidade no servidor.
+- **Base compartilhada (Google):** cadastro e edição são salvos automaticamente no Firestore da escola e aparecem para toda a coordenação. A checagem de duplicidade usa a base carregada na tela; duas pessoas cadastrando o mesmo estudante no mesmo instante podem gerar duplicata, que se resolve excluindo uma delas.
 
 ## Verificação
 

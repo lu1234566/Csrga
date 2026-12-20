@@ -1,320 +1,81 @@
 rules_version = '2';
 
+// Mentoria360 · base compartilhada da coordenação.
+// Só entra quem usa uma conta Google com e-mail verificado e está na lista staff/{e-mail} com active = true.
+// A primeira pessoa é cadastrada no console do Firebase; as demais são liberadas pelo app (Administração → Equipe),
+// sempre no mesmo domínio de e-mail de quem libera. Todo o resto fica fechado.
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Global Safety Net (Default Deny)
-    match /{document=**} {
-      allow read, write: if false;
+    function signedInWithGoogle() {
+      return request.auth != null
+        && request.auth.token.email is string
+        && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider == 'google.com';
     }
 
-    // =========================================================================
-    // Primitive Helpers (Zero-Trust & Denial-of-Wallet Ordering)
-    // =========================================================================
-    function isSignedIn() {
-      return request.auth != null;
+    function myEmail() {
+      return request.auth.token.email.lower();
     }
 
-    function isVerifiedUser() {
-      return isSignedIn() && request.auth.token.email_verified == true
-        && request.auth.token.firebase.sign_in_provider == 'google.com'
-        && exists(/databases/$(database)/documents/institution/policy)
-        && request.auth.token.email.split('@').size() == 2
-        && request.auth.token.email.split('@')[1] == get(/databases/$(database)/documents/institution/policy).data.domain;
+    function isStaff() {
+      return signedInWithGoogle()
+        && get(/databases/$(database)/documents/staff/$(myEmail())).data.active == true;
     }
 
-    function isValidId(id) {
-      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    function domainOf(email) {
+      return email.split('@')[1];
     }
 
-    function incoming() {
-      return request.resource.data;
+    // Cada gravação diz quem gravou (_by) e a posição na lista (_at).
+    function stamped() {
+      return request.resource.data._by == request.auth.uid
+        && request.resource.data._at is int;
     }
 
-    function existing() {
-      return resource.data;
+    function sharedCollections() {
+      return ['students', 'classes', 'academic_milestones', 'support_plans', 'timeline_records', 'care_alerts',
+        'team_members', 'workspace_entries', 'pei_records', 'packs', 'meta'];
     }
 
-
-
-    function staffProfile() {
-      return get(/databases/$(database)/documents/staff_profiles/$(request.auth.uid)).data;
+    // O marcador de base pronta (meta) não pode ser apagado.
+    function deletableCollections() {
+      return ['students', 'classes', 'academic_milestones', 'support_plans', 'timeline_records', 'care_alerts',
+        'team_members', 'workspace_entries', 'pei_records', 'packs'];
     }
 
-    function roleIn(roles) {
-      let staff = staffProfile();
-      return staff.active == true && staff.email == request.auth.token.email && staff.role in roles;
+    match /{collectionName}/{docId} {
+      allow read: if collectionName in sharedCollections() && isStaff();
+      allow create, update: if collectionName in sharedCollections()
+        && isStaff()
+        && stamped()
+        && request.resource.data.size() <= 60;
+      allow delete: if collectionName in deletableCollections() && isStaff();
     }
 
-    function isCoordenacao() {
-      return isVerifiedUser() && roleIn(['coordenacao']);
-    }
-
-    function isMentor() {
-      return isVerifiedUser() && roleIn(['coordenacao', 'mentor']);
-    }
-
-    function isProfessorOrAbove() {
-      return isVerifiedUser() && roleIn(['coordenacao', 'mentor', 'professor']);
-    }
-
-    function isValidClassCode(code) {
-      return code is string && code in ['1MIN1', '2MIN1', '2MIN2', '3MIN1', 'SEM_TURMA'];
-    }
-
-    function isBoundedStringList(arr, maxLen) {
-      return arr is list
-        && arr.size() <= maxLen
-        && (arr.size() == 0 || (arr[0] is string && arr[0].size() > 0 && arr[0].size() <= 80));
-    }
-
-    // =========================================================================
-    // Entity Validation Blueprints (Anti-Update-Gap)
-    // =========================================================================
-
-    function isValidStudent(data) {
-      return data.keys().hasAll([
-          'raCode', 'fullName', 'institutionalEmail', 'classCode', 'programStage',
-          'academicYear', 'status', 'areasOfInterest', 'clubs', 'olympiads',
-          'hasPei', 'hasDietaryAlert', 'hasCareAlert', 'councilAlert', 'createdAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
-          'raCode', 'fullName', 'institutionalEmail', 'classCode', 'programStage',
-          'academicYear', 'status', 'areasOfInterest', 'clubs', 'olympiads',
-          'hasPei', 'hasDietaryAlert', 'hasCareAlert', 'councilAlert', 'createdAt', 'updatedAt'
-        ])
-        && data.raCode is string && data.raCode.size() >= 4 && data.raCode.size() <= 24 && data.raCode.matches('^[A-Z0-9\\-]+$')
-        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 140
-        && data.institutionalEmail is string && data.institutionalEmail.size() >= 5 && data.institutionalEmail.size() <= 160
-        && isValidClassCode(data.classCode)
-        && data.programStage is string && data.programStage in ['MYP', 'DP']
-        && data.academicYear is int && data.academicYear >= 2024 && data.academicYear <= 2035
-        && data.status is string && data.status in ['ativo', 'transferido']
-        && isBoundedStringList(data.areasOfInterest, 10)
-        && isBoundedStringList(data.clubs, 10)
-        && isBoundedStringList(data.olympiads, 10)
-        && data.hasPei is bool
-        && data.hasDietaryAlert is bool
-        && data.hasCareAlert is bool
-        && data.councilAlert is bool
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
-    }
-
-    function isValidAcademicMilestone(data) {
-      return data.keys().hasAll([
-          'studentId', 'classCode', 'type', 'subjectArea', 'titleOrTopic',
-          'supervisorName', 'stageStatus', 'nextDeadline', 'notes', 'updatedByUid', 'createdAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
-          'studentId', 'classCode', 'type', 'subjectArea', 'titleOrTopic',
-          'supervisorName', 'stageStatus', 'nextDeadline', 'notes', 'updatedByUid', 'createdAt', 'updatedAt'
-        ])
-        && isValidId(data.studentId)
-        && isValidClassCode(data.classCode)
-        && data.type is string && data.type in ['personal_project', 'cas', 'extended_essay']
-        && data.subjectArea is string && data.subjectArea.size() <= 100
-        && data.titleOrTopic is string && data.titleOrTopic.size() <= 240
-        && data.supervisorName is string && data.supervisorName.size() <= 120
-        && data.stageStatus is string && data.stageStatus in ['nao_iniciado', 'tema_definido', 'em_andamento', 'atencao', 'concluido']
-        && data.nextDeadline is string && data.nextDeadline.size() <= 32
-        && data.notes is string && data.notes.size() <= 1000
-        && data.updatedByUid == request.auth.uid
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
-    }
-
-    function isValidSupportPlan(data) {
-      return data.keys().hasAll([
-          'studentId', 'classCode', 'subject', 'status', 'hasPei', 'updatedByUid', 'createdAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
-          'studentId', 'classCode', 'subject', 'status', 'hasPei', 'legacyDocUrl', 'updatedByUid', 'createdAt', 'updatedAt'
-        ])
-        && isValidId(data.studentId)
-        && isValidClassCode(data.classCode)
-        && data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 80
-        && data.status is string && data.status in ['convocado', 'voluntario', 'nao_frequenta', 'concluido']
-        && data.hasPei is bool
-        && (!('legacyDocUrl' in data) || (data.legacyDocUrl is string && data.legacyDocUrl.size() <= 400))
-        && data.updatedByUid == request.auth.uid
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
-    }
-
-
-    function isValidTimelineRecord(data) {
-      return data.keys().hasAll([
-          'studentId', 'classCode', 'authorUid', 'authorName', 'category',
-          'occurredAt', 'summary', 'actionItems', 'followUpDate', 'followUpStatus',
-          'visibilityLevel', 'createdAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
-          'studentId', 'classCode', 'authorUid', 'authorName', 'category',
-          'occurredAt', 'summary', 'actionItems', 'followUpDate', 'followUpStatus',
-          'visibilityLevel', 'createdAt', 'updatedAt'
-        ])
-        && isValidId(data.studentId)
-        && isValidClassCode(data.classCode)
-        && isValidId(data.authorUid)
-        && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 120
-        && data.category is string && data.category in ['mentor_chat', 'family_meeting', 'college_meeting', 'class_council', 'incident', 'observation']
-        && data.occurredAt is string && data.occurredAt.size() <= 32
-        && data.summary is string && data.summary.size() >= 5 && data.summary.size() <= 2500
-        && data.actionItems is string && data.actionItems.size() <= 1200
-        && data.followUpDate is string && data.followUpDate.size() <= 32
-        && data.followUpStatus is string && data.followUpStatus in ['aberto', 'em_progresso', 'resolvido']
-        && data.visibilityLevel is string && data.visibilityLevel in ['geral', 'mentoria', 'restrito_coordenacao']
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
-    }
-
-
-
-
-    // =========================================================================
-    // Collection Rules
-    // =========================================================================
-
-    // Call only after checking the verified staff role for the operation.
-    function classAllowed(code) {
-      let staff = staffProfile();
-      return staff.role == 'coordenacao' || code in staff.classCodes;
-    }
-
-    function validStudentClass(data) {
-      return classAllowed(data.classCode)
-        && get(/databases/$(database)/documents/students/$(data.studentId)).data.classCode == data.classCode;
-    }
-
-    match /staff_profiles/{uid} {
-      allow read, write: if false;
-    }
-
-    match /students/{studentId} {
-      // Reads go through the scoped callable (including audited timeline reads).
-      allow read: if false;
-      allow create: if isCoordenacao()
-        && isValidId(studentId)
-        && isValidStudent(incoming())
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
-      allow update: if isMentor()
-        && isValidId(studentId)
-        && isValidStudent(incoming())
-        && incoming().raCode == existing().raCode
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && (
-          roleIn(['coordenacao']) ||
-          (classAllowed(existing().classCode) && incoming().diff(existing()).affectedKeys().hasOnly(['areasOfInterest', 'clubs', 'olympiads', 'updatedAt']))
-        );
-      allow delete: if isCoordenacao() && isValidId(studentId);
-    }
-
-    match /academic_milestones/{milestoneId} {
-      // Reads go through the scoped callable (including audited timeline reads).
-      allow read: if false;
-      allow create: if isMentor()
-        && isValidId(milestoneId)
-        && isValidAcademicMilestone(incoming())
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time
-        && validStudentClass(incoming());
-      allow update: if isMentor()
-        && isValidId(milestoneId)
-        && isValidAcademicMilestone(incoming())
-        && validStudentClass(existing())
-        && incoming().classCode == existing().classCode
-        && incoming().studentId == existing().studentId
-        && incoming().type == existing().type
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && (
-          roleIn(['coordenacao']) ||
-          (existing().stageStatus != 'concluido' && incoming().diff(existing()).affectedKeys().hasOnly(['titleOrTopic', 'subjectArea', 'supervisorName', 'stageStatus', 'nextDeadline', 'notes', 'updatedByUid', 'updatedAt']))
-        );
-      allow delete: if isCoordenacao() && isValidId(milestoneId);
-    }
-
-    match /support_plans/{planId} {
-      // Reads go through the scoped callable (including audited timeline reads).
-      allow read: if false;
-      allow create: if isProfessorOrAbove()
-        && isValidId(planId)
-        && isValidSupportPlan(incoming())
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time
-        && validStudentClass(incoming());
-      allow update: if isMentor()
-        && isValidId(planId)
-        && isValidSupportPlan(incoming())
-        && validStudentClass(existing())
-        && incoming().classCode == existing().classCode
-        && incoming().studentId == existing().studentId
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && (
-          roleIn(['coordenacao']) ||
-          (incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedByUid', 'updatedAt']))
-        );
-      allow delete: if isCoordenacao() && isValidId(planId);
-    }
-
-    match /pei_records/{studentId} {
-      // Sensitive access and audit entries are owned by the backend.
-      allow read, write: if false;
-    }
-
-    match /timeline_records/{recordId} {
-      // Reads go through the scoped callable (including audited timeline reads).
-      allow read: if false;
-      allow create: if isProfessorOrAbove()
-        && isValidId(recordId)
-        && isValidTimelineRecord(incoming())
-        && incoming().authorUid == request.auth.uid
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time
-        && validStudentClass(incoming())
-        && (
-          roleIn(['coordenacao']) ||
-          (roleIn(['mentor']) && incoming().visibilityLevel != 'restrito_coordenacao' && incoming().category in ['mentor_chat', 'family_meeting', 'college_meeting', 'class_council', 'observation']) ||
-          (incoming().category in ['class_council', 'observation'] && incoming().visibilityLevel == 'geral')
-        );
-      allow update: if isMentor()
-        && isValidId(recordId)
-        && isValidTimelineRecord(incoming())
-        && validStudentClass(existing())
-        && incoming().classCode == existing().classCode
-        && incoming().studentId == existing().studentId
-        && incoming().authorUid == existing().authorUid
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && (
-          roleIn(['coordenacao']) ||
-          (
-            roleIn(['mentor'])
-            && existing().followUpStatus != 'resolvido'
-            && existing().visibilityLevel != 'restrito_coordenacao'
-            && incoming().diff(existing()).affectedKeys().hasOnly(['followUpStatus', 'actionItems', 'followUpDate', 'updatedAt'])
-          )
-        );
-      allow delete: if isCoordenacao() && isValidId(recordId);
-    }
-
-    match /dietary_alerts/{alertId} {
-      // Sensitive access and audit entries are owned by the backend.
-      allow read, write: if false;
-    }
-
-    match /care_alerts/{alertId} {
-      // Sensitive access and audit entries are owned by the backend.
-      allow read, write: if false;
-    }
-
+    // Auditoria: só acréscimos, sempre em nome de quem grava.
     match /audit_logs/{logId} {
-      // Sensitive access and audit entries are owned by the backend.
-      allow read, write: if false;
+      allow read: if isStaff();
+      allow create: if isStaff()
+        && stamped()
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.size() <= 20;
+    }
+
+    // Lista de acesso. Cada pessoa confere a própria entrada para saber se pode entrar.
+    match /staff/{email} {
+      allow get: if signedInWithGoogle() && email == myEmail();
+      allow read: if isStaff();
+      allow create, update: if isStaff()
+        && email == email.lower()
+        && domainOf(email) == domainOf(myEmail())
+        && request.resource.data.keys().hasOnly(['email', 'name', 'active', '_by'])
+        && request.resource.data.email == email
+        && request.resource.data.name is string
+        && request.resource.data.name.size() <= 100
+        && request.resource.data.active is bool
+        && request.resource.data._by == request.auth.uid
+        && (email != myEmail() || request.resource.data.active == true);
     }
   }
 }

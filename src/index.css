@@ -80,13 +80,6 @@
   margin: 15mm;
 }
 
-@media print {
-  .institutional-shell:not(:has(.institutional-print)) { display: none !important; }
-  .institutional-shell:has(.institutional-print) * { visibility: hidden; }
-  .institutional-shell .institutional-print,
-  .institutional-shell .institutional-print * { visibility: visible; }
-  .institutional-shell .institutional-print { position: absolute; inset: 0 auto auto 0; width: 100%; }
-}
 
 
 /* ───────────────────────────── Mentoria360 · telas ─────────────────────────────
@@ -141,6 +134,9 @@
   .mode-pill { font-size:.72rem; font-weight:650; padding:.3rem .65rem; border-radius:999px; background:#eef2f6; color:#475569; white-space:nowrap; }
   .mode-pill[data-mode=local], .mode-pill[data-mode=invite] { background:var(--warn-tint); color:#7a4506; }
   .mode-pill[data-mode=institutional] { background:var(--brand-soft); color:var(--brand); }
+  .sync-pill { display:inline-flex; align-items:center; gap:.3rem; font-size:.72rem; font-weight:650; padding:.3rem .6rem; border-radius:999px; white-space:nowrap; background:#e8f5ee; color:#166534; }
+  .sync-pill[data-state=saving] { background:#eef2f6; color:#475569; }
+  .sync-pill[data-state=error] { background:#fdecec; color:#9f1d1d; }
   .dirty-flag { font-size:.75rem; font-weight:700; color:var(--warn); white-space:nowrap; }
   .toast { position:fixed; bottom:1.25rem; left:50%; transform:translateX(-50%); z-index:80; display:flex; align-items:center; gap:.75rem; width:max-content; max-width:min(92vw,34rem); padding:.65rem .6rem .65rem 1rem; background:var(--ink,#0f2236); color:#fff; border-radius:.7rem; box-shadow:0 14px 40px #0f22364d; font-size:.86rem; }
   .toast .icon-btn { color:#cbd5e1; width:2rem; height:2rem; }

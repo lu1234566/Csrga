@@ -1,4 +1,5 @@
 import { privateLinkMode } from './privateLink';
+import { sharedConfigured } from './sharedConfig';
 import {
   canViewTimelineRecord, TIMELINE_CATEGORY_LABELS, MILESTONE_TYPE_LABELS,
   MILESTONE_STATUS_LABELS, SUPPORT_STATUS_LABELS,
@@ -26,7 +27,7 @@ export const canUseStaffReport = (role: StaffRole) => role === 'coordenacao';
 export function canUseSourceReport(role:StaffRole,dataset:HubDataset,hostname:string){
   return role==='coordenacao' && dataset.sourceMode==='local'
     && dataset.sourceInfo?.sourcePolicy==='separated-v1'
-    && (privateLinkMode||hostname==='127.0.0.1'||hostname==='localhost'||hostname==='[::1]');
+    && (privateLinkMode||sharedConfigured||hostname==='127.0.0.1'||hostname==='localhost'||hostname==='[::1]');
 }
 
 function sourceLink(value:string) {
