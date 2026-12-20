@@ -150,7 +150,7 @@ function AppShell({ initialPrivateDataset, onCloseLink }: { initialPrivateDatase
   }, []);
 
   // A base privada fica cifrada neste navegador e só é decifrada na sessão ativa. Nunca enviar dados de estudantes para a nuvem.
-  const currentUserName = authUser ? authUser.displayName || 'Equipe escolar' : me ? me.name : privateLinkMode ? 'Sessão de apresentação da coordenação' : isPrivate ? 'Sessão local (sem autenticação)' :
+  const currentUserName = authUser ? authUser.displayName || 'Equipe escolar' : me ? me.name : privateLinkMode ? 'Sessão por convite da coordenação' : isPrivate ? 'Sessão local (sem autenticação)' :
     (activeRole === 'coordenacao' ? 'Coord. Patrícia Duarte' : activeRole === 'mentor' ? 'Prof. Henrique Bastos' : activeRole === 'professor' ? 'Profa. Carla Rezende' : 'Equipe de Eventos');
 
   const appendAudit = useCallback((action: string, targetType: string, targetId: string, details: string) => {
@@ -499,7 +499,7 @@ function AppShell({ initialPrivateDataset, onCloseLink }: { initialPrivateDatase
     <div className={`app-shell ${authUser ? 'institutional-shell' : ''}`}>
       <Sidebar activeView={view} onSelectView={selectView} activeRole={activeRole} onChangeRole={handleChangeRole}
         counts={sidebarCounts} studentName={view === 'student' ? selectedStudent?.fullName : undefined}
-        privateMode={isPrivate} presentationMode={presentationMode} authUser={authUser} authLoading={authLoading}
+        privateMode={isPrivate} presentationMode={presentationMode} inviteMode={dataMode === 'invite'} authUser={authUser} authLoading={authLoading}
         onSignIn={() => void handleSignIn()} canSignIn={firebaseEnabled && !isPrivate && !vaultBusy} onSignOut={handleSignOut}
         mobileOpen={mobileMenuOpen} onCloseMobile={() => setMobileMenuOpen(false)} onOpenGuide={() => setGuideOpen(true)} />
 

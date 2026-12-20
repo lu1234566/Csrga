@@ -12,6 +12,8 @@ type Props = {
   activeRole: StaffRole; onChangeRole: (role: StaffRole) => void;
   counts: SidebarCounts; studentName?: string;
   privateMode?: boolean; presentationMode?: boolean;
+  /** The real base opened from an encrypted invitation link: no login, nothing saved. */
+  inviteMode?: boolean;
   authUser: User | null; authLoading: boolean; canSignIn?: boolean;
   onSignIn: () => void; onSignOut: () => void;
   mobileOpen: boolean; onCloseMobile: () => void; onOpenGuide?: () => void;
@@ -26,7 +28,7 @@ const ROLE_SUMMARIES: Record<StaffRole, string> = {
 
 type Item = { id: ActiveView; label: string; hint: string; icon: React.FC<{ size?: number; 'aria-hidden'?: boolean }>; count?: number; tone?: 'danger' };
 
-export function Sidebar({ activeView, onSelectView, activeRole, onChangeRole, counts, studentName, privateMode = false, presentationMode = false,
+export function Sidebar({ activeView, onSelectView, activeRole, onChangeRole, counts, studentName, privateMode = false, presentationMode = false, inviteMode = false,
   authUser, authLoading, canSignIn = false, onSignIn, onSignOut, mobileOpen, onCloseMobile, onOpenGuide }: Props) {
   const mobileRef = useDialog<HTMLDivElement>(mobileOpen, onCloseMobile);
   const items: Item[] = activeRole === 'apoio_eventos'
@@ -64,12 +66,13 @@ export function Sidebar({ activeView, onSelectView, activeRole, onChangeRole, co
       <span className="side-text"><span className="side-label">Guia rápido</span><span className="side-hint">Onde fica cada coisa</span></span>
     </button>}
     <div className="side-foot">
-      <label htmlFor={roleControlId}>{authUser ? 'Perfil institucional' : privateMode ? 'Sessão local (sem autenticação)' : 'Simular perfil (não é login)'}</label>
+      <label htmlFor={roleControlId}>{authUser ? 'Perfil institucional' : inviteMode ? 'Sessão por convite (sem login)' : privateMode ? 'Sessão local (sem autenticação)' : 'Simular perfil (não é login)'}</label>
       <select id={roleControlId} disabled={roleLocked} value={activeRole} onChange={e => onChangeRole(e.target.value as StaffRole)}>
         {(Object.keys(ROLE_LABELS) as StaffRole[]).map(role => <option key={role} value={role}>{ROLE_LABELS[role]}</option>)}
       </select>
-      <p>{privateMode ? 'Base real aberta como coordenação.' : ROLE_SUMMARIES[activeRole]}</p>
-      {!presentationMode && (authUser ? <div className="side-account">
+      <p>{inviteMode ? 'Base real aberta pelo link de convite, como coordenação. As mudanças valem só nesta sessão.'
+        : privateMode ? 'Base real aberta como coordenação.' : ROLE_SUMMARIES[activeRole]}</p>
+      {!presentationMode && !inviteMode && (authUser ? <div className="side-account">
         <p><strong>{authUser.displayName || 'Conta institucional'}</strong><span>{authUser.email}</span></p>
         <button type="button" className="btn btn-secondary btn-sm btn-block" onClick={onSignOut}><LogOut size={14} aria-hidden="true" /> Sair da conta Google</button>
       </div> : <button type="button" className="btn btn-secondary btn-sm btn-block" disabled={!canSignIn || authLoading} onClick={onSignIn}>
