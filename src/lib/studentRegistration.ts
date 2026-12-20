@@ -18,14 +18,14 @@ export function validateStudentRows(rows:StudentRow[], existing:Student[], sourc
     const year=Number(input.year.trim()), stage=input.stage.trim().toUpperCase()||(cls==='1MIN1'?'MYP':cls==='SEM_TURMA'?'':'DP');
     const status=normalize(input.status)||'ativo';
     if(name.length<2||name.length>140||/^[=+@-]/.test(name))errors.push('Nome completo inválido.');
-    if(!/^[A-Z0-9-]{4,24}$/.test(ra))errors.push('RA: 4 a 24 letras, números ou hífens.');
+    if(ra&&!/^[A-Z0-9-]{4,24}$/.test(ra))errors.push('RA: 4 a 24 letras, números ou hífens.');
     if(email&&(email.length>160||!/^[-\w.!#$%&'*+/=?^_`{|}~]+@[\w.-]+\.[A-Za-z]{2,}$/.test(email)))errors.push('E-mail inválido.');
     if(!CLASS_CODES.includes(cls))errors.push('Turma inválida.');
     if(!/^\d{4}$/.test(input.year.trim())||year<2024||year>2035)errors.push('Ano letivo: 2024 a 2035.');
     if(!['MYP','DP'].includes(stage)||cls==='1MIN1'&&stage!=='MYP'||cls!=='1MIN1'&&cls!=='SEM_TURMA'&&stage!=='DP')errors.push('Etapa incompatível com a turma (MYP/DP).');
     if(!['ativo','transferido'].includes(status))errors.push('Status inválido.');
     const interests=list(input.interests),clubs=list(input.clubs),olympiads=list(input.olympiads);
-    if([interests,clubs,olympiads].some(items=>items.length>10||items.some(i=>i.length>100)))errors.push('Máximo de 10 itens por campo, com até 100 caracteres cada.');
+    if([interests,clubs,olympiads].some(items=>items.length>10||items.some(i=>i.length>200)))errors.push('Máximo de 10 itens por campo, com até 200 caracteres cada.');
     const key=normalize(name)+'|'+cls+'|'+year;
     if(ra&&ras.has(ra))errors.push('RA já cadastrado ou repetido no lote.');
     if(email&&emails.has(email))errors.push('E-mail já cadastrado ou repetido no lote.');
@@ -35,16 +35,61 @@ export function validateStudentRows(rows:StudentRow[], existing:Student[], sourc
     return {line,input,errors,student};
   });
 }
-export function addStudentRows(dataset:HubDataset,rows:StudentRow[],source:'manual'|'batch',role:StaffRole):HubDataset{
-  if(!canRegisterStudents(role)||!rows.length||rows.length>500)throw new Error('Cadastro não autorizado ou quantidade inválida.');
-  const checked=validateStudentRows(rows,dataset.students,source);
-  if(checked.some(r=>r.errors.length))throw new Error('Existem pendências; nenhum aluno foi cadastrado.');
-  const students=[...dataset.students,...checked.map(r=>({...r.student,id:'student_'+crypto.randomUUID()}))];
+/** Replaces the student list and keeps the class list and its counters in step with it. */
+function withStudents(dataset:HubDataset,students:Student[]):HubDataset{
   const classes=[...dataset.classes];
   for(const code of CLASS_CODES)if(students.some(s=>s.classCode===code)&&!classes.some(c=>c.code===code)){
     classes.push({id:code,code,label:code==='SEM_TURMA'?'Sem turma':code,programStage:code==='1MIN1'?'MYP':'DP',leadMentor:'',studentCount:0,legacyDocsCount:0});
   }
   return {...dataset,students,classes:classes.map(c=>({...c,studentCount:students.filter(s=>s.classCode===c.code).length}))};
+}
+export function addStudentRows(dataset:HubDataset,rows:StudentRow[],source:'manual'|'batch',role:StaffRole):HubDataset{
+  if(!canRegisterStudents(role)||!rows.length||rows.length>500)throw new Error('Cadastro não autorizado ou quantidade inválida.');
+  const checked=validateStudentRows(rows,dataset.students,source);
+  if(checked.some(r=>r.errors.length))throw new Error('Existem pendências; nenhum aluno foi cadastrado.');
+  return withStudents(dataset,[...dataset.students,...checked.map(r=>({...r.student,id:'student_'+crypto.randomUUID()}))]);
+}
+
+/** The form values for an existing student, for editing. */
+export function studentToInput(s:Student):StudentInput{
+  return {name:s.fullName,ra:s.raCode,email:s.institutionalEmail,classCode:s.classCode,year:String(s.academicYear),stage:s.programStage,status:s.status,
+    interests:s.areasOfInterest.join(' | '),clubs:s.clubs.join(' | '),olympiads:s.olympiads.join(' | ')};
+}
+const FIELD_LABELS:[keyof Student,string][]=[['fullName','nome'],['raCode','RA'],['institutionalEmail','e-mail'],['classCode','turma'],['academicYear','ano letivo'],
+  ['programStage','etapa'],['status','situação'],['areasOfInterest','interesses'],['clubs','clubs'],['olympiads','olimpíadas']];
+/** Names of the registration fields that differ between two versions of a student. */
+export function studentChanges(before:Student,after:Student):string[]{
+  return FIELD_LABELS.filter(([key])=>JSON.stringify(before[key])!==JSON.stringify(after[key])).map(([,label])=>label);
+}
+/**
+ * Edits the registration fields of one student. Everything else on the student (alerts, PEI flags, council
+ * summary) is kept. When the class changes, the student's current projects, support plans, alerts and
+ * document links follow it; timeline records keep the class they were written in.
+ */
+export function updateStudent(dataset:HubDataset,id:string,input:StudentInput,role:StaffRole):HubDataset{
+  if(!canRegisterStudents(role))throw new Error('Edição não autorizada neste perfil.');
+  const current=dataset.students.find(s=>s.id===id);
+  if(!current)throw new Error('Estudante não encontrado na base aberta.');
+  const [checked]=validateStudentRows([{line:1,input}],dataset.students.filter(s=>s.id!==id),current.registrationSource??'manual');
+  if(checked.errors.length)throw new Error(checked.errors.join(' '));
+  const {fullName,raCode,institutionalEmail,classCode,academicYear,programStage,status,areasOfInterest,clubs,olympiads}=checked.student;
+  const updated:Student={...current,fullName,raCode,institutionalEmail,classCode,academicYear,programStage,status,areasOfInterest,clubs,olympiads};
+  const follow=<T extends {studentId:string;classCode:ClassCode}>(rows:T[])=>updated.classCode===current.classCode?rows:rows.map(r=>r.studentId===id?{...r,classCode:updated.classCode}:r);
+  return withStudents({...dataset,milestones:follow(dataset.milestones),supportPlans:follow(dataset.supportPlans),alerts:follow(dataset.alerts),legacyLinks:follow(dataset.legacyLinks)},
+    dataset.students.map(s=>s.id===id?updated:s));
+}
+/** True when anything in the base points at this student, so removing it would orphan history. */
+export function studentHasHistory(dataset:HubDataset,id:string,entries:ReadonlyArray<{studentId:string}>=[]):boolean{
+  const has=(rows?:ReadonlyArray<{studentId?:string|null}>)=>Boolean(rows?.some(r=>r.studentId===id));
+  return has(dataset.milestones)||has(dataset.supportPlans)||has(dataset.timelineRecords)||has(dataset.alerts)||has(dataset.legacyLinks)
+    ||has(dataset.documentSnapshots)||has(dataset.sourceRows)||has(dataset.sourceResources)||Boolean(dataset.peiRecords[id])||has(entries);
+}
+/** Removes a registration made by mistake. Only a student with no history at all can be removed. */
+export function removeStudent(dataset:HubDataset,id:string,role:StaffRole,entries:ReadonlyArray<{studentId:string}>=[]):HubDataset{
+  if(!canRegisterStudents(role))throw new Error('Exclusão não autorizada neste perfil.');
+  if(!dataset.students.some(s=>s.id===id))throw new Error('Estudante não encontrado na base aberta.');
+  if(studentHasHistory(dataset,id,entries))throw new Error('Este estudante já tem histórico. Para tirá-lo das listas, mude a situação para Transferido.');
+  return withStudents(dataset,dataset.students.filter(s=>s.id!==id));
 }
 export function parseCsv(text:string):string[][]{
   text=text.replace(/^\uFEFF/,'');

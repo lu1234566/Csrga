@@ -56,5 +56,10 @@ export function createPresentationDataset(now = new Date()): HubDataset {
     {id:'demo-review-2',sourceSheet:'Planilha fictícia · DP',cellRef:'B4',category:'Identificador',
       rawValue:'missing_class',normalizedValue:'Revisão local',status:'Revisão Manual'},
   ];
-  return { classes, students, milestones, timelineRecords, supportPlans: [], peiRecords: {}, alerts: [], legacyLinks, auditLogs: [], etlAnomalies };
+  const team: HubDataset['team'] = [
+    { id: 'demo-coord', name: 'Coord. Patrícia Duarte', focus: 'Coordenação geral', classCodes: [], active: true },
+    { id: 'demo-alex', name: 'Prof. Alex Vale', focus: 'Mentoria', classCodes: ['1MIN1'], active: true },
+    { id: 'demo-bia', name: 'Profa. Bia Prado', focus: 'Mentoria', classCodes: ['2MIN1'], active: true },
+  ];
+  return { classes, students, milestones, timelineRecords, supportPlans: [], peiRecords: {}, alerts: [], legacyLinks, auditLogs: [], etlAnomalies, team };
 }

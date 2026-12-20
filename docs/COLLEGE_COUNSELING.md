@@ -1,5 +1,5 @@
 # College Counseling — Overview
-- Acesso: Gestão V2 → College Counseling → Overview (mentor / College Counselor e coordenação).
+- Acesso: Turmas → Registros detalhados → College Counseling → Overview (mentor / College Counselor e coordenação). Na ficha, a aba Registros detalhados mostra o mesmo módulo para um estudante.
 - Filtros de turma da aplicação, ano, estudante e busca. A visão agrupa as candidaturas de cada estudante, mostrando instituição, curso, país e status.
 - O SAT ideal é uma meta opcional de cada candidatura, definida pela equipe; não é uma garantia de admissão ou requisito oficial. O SAT obtido é um único resultado total por estudante/ano, reutilizado em todas as candidaturas. Ambos aceitam valores de 400 a 1600 em incrementos de 10. Campos desconhecidos ficam vazios; nenhuma nota ou instituição foi inferida de documentos.
 - O comparativo mostra a diferença para a meta ou "Meta atingida". Candidaturas podem ser criadas ou editadas diretamente a partir do Overview; detalhes existentes permanecem na aba Candidaturas.

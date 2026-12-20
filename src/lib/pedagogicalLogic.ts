@@ -11,6 +11,7 @@ import type {
   TimelineRecord,
   VisibilityLevel,
 } from '../types/pedagogical';
+import { foldText } from './text';
 
 export interface DashboardKpis {
   totalStudents: number;
@@ -207,7 +208,7 @@ export interface StudentFilterOptions {
 }
 
 export function filterStudents(students: Student[], opts: StudentFilterOptions): Student[] {
-  const q = opts.searchQuery.trim().toLowerCase();
+  const q = foldText(opts.searchQuery);
   return students.filter((student) => {
     if (opts.classFilter !== 'ALL' && student.classCode !== opts.classFilter) {
       return false;
@@ -233,16 +234,14 @@ export function filterStudents(students: Student[], opts: StudentFilterOptions):
       ...student.areasOfInterest,
       ...student.clubs,
       ...student.olympiads,
-    ]
-      .join(' ')
-      .toLowerCase();
-    return haystack.includes(q);
+    ].join(' ');
+    return foldText(haystack).includes(q);
   });
 }
 
 export interface TimelineFormValidationResult {
   valid: boolean;
-  errors: Partial<Record<'summary' | 'actionItems' | 'followUpDate' | 'category', string>>;
+  errors: Partial<Record<'summary' | 'actionItems' | 'followUpDate' | 'category' | 'occurredAt', string>>;
 }
 
 export function validateTimelineInput(input: {
@@ -251,6 +250,8 @@ export function validateTimelineInput(input: {
   actionItems: string;
   followUpDate: string;
   role: StaffRole;
+  occurredAt?: string;
+  today?: string;
 }): TimelineFormValidationResult {
   const errors: TimelineFormValidationResult['errors'] = {};
   const allowedCategories = getAllowedTimelineCategoriesForRole(input.role);
@@ -272,6 +273,16 @@ export function validateTimelineInput(input: {
 
   if (input.followUpDate && !/^\d{4}-\d{2}-\d{2}$/.test(input.followUpDate)) {
     errors.followUpDate = 'Use o formato de data AAAA-MM-DD.';
+  }
+
+  if (input.occurredAt !== undefined) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.occurredAt)) {
+      errors.occurredAt = 'Informe a data do atendimento.';
+    } else if (input.today && input.occurredAt > input.today) {
+      errors.occurredAt = 'A data do atendimento não pode estar no futuro.';
+    } else if (!errors.followUpDate && input.followUpDate && input.followUpDate < input.occurredAt) {
+      errors.followUpDate = 'O prazo não pode ser anterior à data do atendimento.';
+    }
   }
 
   return {

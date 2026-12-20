@@ -34,3 +34,16 @@ test('shared presentation uses V2 without mutating the base or treating no sessi
   const eventView=projectWorkspace(base,entries,'apoio_eventos');
   expect(eventView.timelineRecords.some(t=>t.id.startsWith('workspace:'))).toBe(false);
 });
+
+test('reunião realizada nos registros detalhados conta como último contato da categoria', () => {
+  const base = generateSeedDataset2026();
+  const student = base.students[0];
+  const entries:WorkspaceEntry[] = [
+    {id:'r',moduleId:'meeting',studentId:student.id,year:student.academicYear,updatedAt:'2026-01-01T10:00:00Z',status:'Realizada',title:'Reunião fictícia',values:{kind:'Família',date:'2026-04-02',notes:'Notas fictícias'}},
+    {id:'a',moduleId:'meeting',studentId:student.id,year:student.academicYear,updatedAt:'2026-01-01T10:00:00Z',status:'Agendada',title:'Agendada',values:{kind:'Mentoria',date:'2026-04-03'}},
+  ];
+  const view = projectWorkspace(base,entries,'mentor');
+  const projected = view.timelineRecords.filter(r=>r.id.startsWith('workspace:'));
+  expect(projected.map(r=>[r.category,r.occurredAt,r.followUpStatus])).toEqual([['family_meeting','2026-04-02','resolvido']]);
+  expect(projectWorkspace(base,entries,'professor').timelineRecords.some(r=>r.id==='workspace:r')).toBe(false);
+});

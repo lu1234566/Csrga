@@ -52,29 +52,29 @@ export function ImportReconciliation({dataset,entries,onCheck}:Props){
 
   function choose(next:typeof view){setView(next);setLimit(PAGE);}
   return <section aria-label="Conferência das planilhas" className="space-y-4">
-    <header className="no-print rounded-xl border border-[#d9d5c8] bg-[#fffcf5] px-4 py-5 sm:px-6">
-      <p className="notebook-kicker"><FileSpreadsheet size={16} aria-hidden="true"/> Dados de origem</p>
-      <h2 className="font-serif text-3xl text-[#193c35] mt-1">Conferência das planilhas</h2>
+    <header className="no-print card">
+      <p className="page-kicker inline-flex"><FileSpreadsheet size={16} aria-hidden="true"/> Dados de origem</p>
+      <h2 className="section-title">Conferência das planilhas</h2>
       <p className="text-sm text-slate-700 mt-2">{local?'Base no cofre local. Conferir referências e permissões são etapas diferentes.':'Demonstração · dados fictícios. A conferência de acesso abaixo é apenas uma simulação.'}</p>
       <div className="flex flex-wrap gap-2 mt-4" aria-label="Etapas da conferência">
         {([['summary','Resumo da importação'],['review','Revisar pendências'],['access','Acesso aos links']] as const).map(([id,label])=>
-          <button key={id} type="button" className={view===id?'notebook-primary':'notebook-secondary'} aria-pressed={view===id} onClick={()=>choose(id)}>{label}</button>)}
+          <button key={id} type="button" className={'btn btn-sm '+(view===id?'btn-primary':'btn-secondary')} aria-pressed={view===id} onClick={()=>choose(id)}>{label}</button>)}
       </div>
     </header>
     {view==='summary'&&<>
       <div className="flex flex-wrap justify-end no-print">
-        <button type="button" className="notebook-secondary" onClick={()=>window.print()}><Printer size={15} aria-hidden="true"/> Imprimir resumo sem nomes</button>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={()=>window.print()}><Printer size={15} aria-hidden="true"/> Imprimir resumo sem nomes</button>
       </div>
       <article className="reconciliation-print rounded-xl border border-slate-200 bg-white p-5 space-y-4" aria-label="Resumo sem dados individuais">
         <header className="flex items-center gap-3 border-b border-slate-200 pb-3">
           <img src="/brand/positivo-internacional.jpg" alt="" className="w-10 h-10 object-contain"/>
-          <div><h3 className="font-semibold text-[#193c35]">Resumo de conferência da importação</h3>
+          <div><h3 className="section-title">Resumo de conferência da importação</h3>
           <p className="text-xs text-slate-600">{local?'Mentoria360 · Totais sem dados individuais':'Mentoria360 · Exemplo fictício'} · {formatSchoolDate(getTodayIso())}</p></div>
         </header>
         <dl className="reconciliation-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           {metrics.map(row=><div key={row.label} className="rounded-lg border p-3 break-inside-avoid">
             <dt className="text-xs text-slate-700">{row.label}</dt>
-            <dd className="text-base font-bold text-[#193c35]">{num(row.value)}</dd>
+            <dd className="text-base font-bold text-slate-900">{num(row.value)}</dd>
             <dd className="text-xs text-slate-600">{row.detail}</dd>
           </div>)}
         </dl>
@@ -100,7 +100,7 @@ export function ImportReconciliation({dataset,entries,onCheck}:Props){
           <p className="text-xs text-slate-700">{labels[issue.rawValue]??'Confira esta célula na planilha de origem.'}</p>
         </li>)}
       </ol>
-      {issues.length>limit&&<button className="notebook-secondary" onClick={()=>setLimit(limit+PAGE)}>Mostrar mais pendências</button>}
+      {issues.length>limit&&<button className="btn btn-secondary btn-sm" onClick={()=>setLimit(limit+PAGE)}>Mostrar mais pendências</button>}
       {local&&sourceResources.length>0&&<details className="border rounded p-3">
         <summary className="cursor-pointer font-semibold text-sm">Campos isolados na origem ({sourceResources.length} linhas ou cabeçalhos)</summary>
         <p className="text-xs mt-2 text-slate-600">Confidencial. Estes campos não entram automaticamente na ficha do aluno.</p>
@@ -137,7 +137,7 @@ export function ImportReconciliation({dataset,entries,onCheck}:Props){
           <div className="min-w-0 break-words">
             <p className="font-semibold text-sm">{student.fullName} · {student.classCode==='SEM_TURMA'?'Sem turma':student.classCode}</p>
             <p className="text-xs text-slate-700">{link.category}{checkedAt?' · Conferência registrada em '+formatSchoolDate(checkedAt):''}</p>
-            {local&&<a className="mt-1 inline-flex gap-1 items-center text-xs underline text-[#193c35]" href={document.href} target="_blank" rel="noopener noreferrer">
+            {local&&<a className="mt-1 inline-flex gap-1 items-center text-xs underline text-blue-800" href={document.href} target="_blank" rel="noopener noreferrer">
               Abrir referência no Google Docs <ExternalLink size={12} aria-hidden="true"/>
             </a>}
           </div>
@@ -148,7 +148,7 @@ export function ImportReconciliation({dataset,entries,onCheck}:Props){
           </label>
         </li>)}
       </ul>
-      {matches.length>limit&&<button className="notebook-secondary" onClick={()=>setLimit(limit+PAGE)}>Mostrar mais vínculos</button>}
+      {matches.length>limit&&<button className="btn btn-secondary btn-sm" onClick={()=>setLimit(limit+PAGE)}>Mostrar mais vínculos</button>}
       {!matches.length&&<p className="text-sm text-slate-600">Nenhum vínculo corresponde aos filtros.</p>}
       {matches.some(r=>r.status!=='unreviewed')&&<p className="flex items-center gap-1 text-xs text-slate-600"><ClipboardCheck size={15} aria-hidden="true"/> Resultado manual registrado, não é uma auditoria de acesso do Google.</p>}
     </div>}

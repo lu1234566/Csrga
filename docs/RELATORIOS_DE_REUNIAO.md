@@ -1,6 +1,6 @@
 # Relatórios individuais de reunião
 
-Entre na **Ficha 360° → Relatório PDF**, ou em **Radar & Relatórios → Relatório individual**, e selecione o estudante. A prévia e os PDFs usam as mesmas seções. É possível delimitar o histórico por datas; as pendências abertas elegíveis continuam no relatório independentemente de quando foram registradas. Projetos, apoios, prazos e situação são os dados cadastrados no aplicativo, não deduções feitas a partir de texto livre.
+Na ficha do estudante, clique em **Relatório PDF**, ou entre em **Relatórios → Relatório individual** e escolha o estudante. O lote por turma fica em **Relatórios → PDFs por turma (ZIP)**. A prévia e os PDFs usam as mesmas seções. É possível delimitar o histórico por datas; as pendências abertas elegíveis continuam no relatório independentemente de quando foram registradas. Projetos, apoios, prazos e situação são os dados cadastrados no aplicativo, não deduções feitas a partir de texto livre.
 
 - **Família:** panorama, projetos e apoios, campo para decisões e retorno; registros gerais da linha do tempo só entram quando revisados e selecionados individualmente. O ZIP para famílias não leva narrativas selecionadas individualmente.
 - **Uso interno da coordenação:** inclui identificação escolar, estado de acompanhamento no conselho, histórico pedagógico e encaminhamentos com data, situação e autor quando cadastrado. Autor de um registro não significa responsável pela ação. Espaço para anotar responsáveis, decisões e retorno. Frequência não confirmada por sessões não é apresentada como zero.

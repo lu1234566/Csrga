@@ -2,15 +2,16 @@ import { useState } from 'react';
 import { CheckCircle2, PenLine, Plus } from 'lucide-react';
 import { councilDueLabel, type CouncilDecisionDraft } from '../lib/councilDecision';
 import { formatSchoolDate, schoolDateOffset } from '../lib/schoolDate';
-import type { Student, TimelineRecord } from '../types/pedagogical';
+import type { Student, TeamMember, TimelineRecord } from '../types/pedagogical';
+import { OwnerField } from './OwnerField';
 
 const empty = (studentId:string):CouncilDecisionDraft=>({
   studentId,decision:'',action:'',owner:'',deadline:schoolDateOffset(7),term:'',subject:'',
 });
-const control = 'block w-full rounded-md border border-[#a9b7ac] bg-white px-2.5 py-2 text-sm text-slate-900';
+const control = 'control';
 
-export function CouncilClosing({students,decisions,canEdit,onSave,onResolve,privateMode}:{
-  students:Student[]; decisions:TimelineRecord[]; canEdit:boolean; privateMode:boolean;
+export function CouncilClosing({students,decisions,canEdit,onSave,onResolve,privateMode,team=[],me}:{
+  students:Student[]; decisions:TimelineRecord[]; canEdit:boolean; privateMode:boolean; team?:TeamMember[]; me?:TeamMember;
   onSave:(draft:CouncilDecisionDraft, existingId?:string)=>string|undefined;
   onResolve:(id:string)=>void;
 }){
@@ -29,16 +30,16 @@ export function CouncilClosing({students,decisions,canEdit,onSave,onResolve,priv
   };
   const closeForm = () => {setDraft(null);setEditing(undefined);setError('');};
   const change = (value: Partial<CouncilDecisionDraft>) => { if(draft)setDraft({...draft,...value}); };
-  return <section className="no-print px-5 py-5 border-b border-slate-200 bg-[#f5f4ec]" aria-label="Fechamento do conselho">
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <div><h3 className="font-semibold text-[#193c35]">Fechamento do conselho</h3>
-        <p className="text-sm text-slate-700">O mesmo registro aparece no Caderno, na Ficha 360° e na pauta interna.</p></div>
-      {canEdit&&!draft&&<button type="button" className="notebook-primary" disabled={!choices.length}
+  return <section className="card no-print" aria-label="Fechamento do conselho">
+    <div className="card-head">
+      <div><h2>Decisões do conselho</h2>
+        <p>Cada decisão vira um próximo passo no Início, aparece na ficha do estudante e na pauta.</p></div>
+      {canEdit&&!draft&&<button type="button" className="btn btn-primary" disabled={!choices.length}
         onClick={()=>{setDraft(empty(choices[0]?.id||''));setEditing(undefined);setError('');}}>
         <Plus size={16} aria-hidden="true"/> Nova decisão
       </button>}
     </div>
-    {canEdit&&draft&&<form className="rounded-lg border bg-white p-4 mt-4 space-y-3" aria-label={editing?'Editar decisão':'Registrar decisão do conselho'}
+    {canEdit&&draft&&<form className="record-form inset-form" aria-label={editing?'Editar decisão':'Registrar decisão do conselho'}
         onSubmit={e=>{
           e.preventDefault();const message=onSave(draft,editing);
           if(message)setError(message);else closeForm();
@@ -66,9 +67,11 @@ export function CouncilClosing({students,decisions,canEdit,onSave,onResolve,priv
         <textarea className={control} rows={2} required maxLength={320} value={draft.action} onChange={e=>change({action:e.target.value})}/>
       </label>
       <div className="grid sm:grid-cols-2 gap-3">
-        <label className="text-xs font-semibold">Responsável pela ação
-          <input className={control} required maxLength={100} value={draft.owner} onChange={e=>change({owner:e.target.value})}/>
-        </label>
+        <div className="text-xs font-semibold">
+          <label htmlFor="council-owner">Responsável pela ação</label>
+          <OwnerField key={editing??'nova'} id="council-owner" label="Responsável pela ação" className={control} required team={team} me={me}
+            value={draft.owner} onChange={owner=>change({owner})}/>
+        </div>
         <label className="text-xs font-semibold">Prazo da ação
           <input className={control} type="date" required value={draft.deadline} onChange={e=>change({deadline:e.target.value})}/>
         </label>
@@ -78,8 +81,8 @@ export function CouncilClosing({students,decisions,canEdit,onSave,onResolve,priv
       </p>
       {error&&<p role="alert" className="text-xs text-red-800">{error}</p>}
       <div className="flex flex-wrap gap-2">
-        <button type="submit" className="notebook-primary">{editing?'Salvar edição':'Registrar decisão'}</button>
-        <button type="button" className="notebook-secondary" onClick={closeForm}>Cancelar</button>
+        <button type="submit" className="btn btn-primary">{editing?'Salvar edição':'Registrar decisão'}</button>
+        <button type="button" className="btn btn-secondary" onClick={closeForm}>Cancelar</button>
       </div>
     </form>}
     <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
@@ -87,13 +90,13 @@ export function CouncilClosing({students,decisions,canEdit,onSave,onResolve,priv
       {decisions.length>0&&<label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={closed} onChange={e=>setClosed(e.target.checked)}/> Mostrar concluídas</label>}
     </div>
     {visible.length>0&&<ul className="mt-2 space-y-2">
-      {visible.map(r=><li key={r.id} className="border border-[#d9d5c8] rounded-md py-3 px-3 bg-white">
+      {visible.map(r=><li key={r.id} className="decision-item">
         <p className="font-semibold text-sm">{byId.get(r.studentId)?.fullName??'Estudante'} · {councilDueLabel(r)}</p>
         <p className="text-sm whitespace-pre-wrap break-words">{r.actionItems}</p>
         <p className="text-xs text-slate-700 mt-1">{r.followUpOwner||'Responsável não informado'} · {r.followUpDate?formatSchoolDate(r.followUpDate):'Sem prazo'}</p>
         {canEdit&&r.followUpStatus!=='resolvido'&&<div className="flex flex-wrap gap-2 mt-2">
-          <button type="button" className="notebook-secondary" onClick={()=>edit(r)}><PenLine size={14} aria-hidden="true"/> Editar decisão</button>
-          <button type="button" className="notebook-secondary" onClick={()=>{onResolve(r.id);if(editing===r.id)closeForm();}}>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={()=>edit(r)}><PenLine size={14} aria-hidden="true"/> Editar decisão</button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={()=>{onResolve(r.id);if(editing===r.id)closeForm();}}>
             <CheckCircle2 size={14} aria-hidden="true"/> Concluir decisão
           </button>
         </div>}

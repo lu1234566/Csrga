@@ -1,7 +1,7 @@
 import { canSeeManagedCouncilDecision } from './councilDecision';
 import { getTodayIso } from './schoolDate';
 import { frequency, permitted, type WorkspaceEntry } from '../components/WorkspaceV2';
-import type { ClassCode, HubDataset, StaffRole, MilestoneStatus, SupportStatus } from '../types/pedagogical';
+import type { ClassCode, HubDataset, StaffRole, MilestoneStatus, SupportStatus, TimelineCategory } from '../types/pedagogical';
 
 const classes = new Set(['1MIN1', '2MIN1', '2MIN2', '3MIN1', 'SEM_TURMA']);
 const projects = {pp:'personal_project', cas:'cas', ee:'extended_essay'} as const;
@@ -53,6 +53,14 @@ export function projectWorkspace(base:HubDataset, entries:WorkspaceEntry[], role
       const status:SupportStatus = e.status === 'Encerrado' ? 'concluido' : e.status === 'Voluntário' ? 'voluntario' : 'convocado';
       const attendance = frequency(current,e.id);
       supportPlans.push({id:projected(e.id),studentId:s.id,classCode:s.classCode,subject:e.values.subject??'',status,attendanceRate:attendance.rate??0,attendanceRecorded:attendance.rate!==null,hasPei:s.hasPei});
+    }
+    if (e.moduleId === 'meeting' && e.status === 'Realizada' && /^\d{4}-\d{2}-\d{2}$/.test(e.values.date ?? '')) {
+      const kinds: Record<string, TimelineCategory> = {Mentoria:'mentor_chat', 'Família':'family_meeting', College:'college_meeting'};
+      timelineRecords.push({
+        id:projected(e.id), studentId:s.id, classCode:s.classCode, authorUid:'workspace', authorName:e.values.recordedBy || 'Registro detalhado',
+        category:kinds[e.values.kind] ?? 'observation', occurredAt:e.values.date, summary:e.values.notes || e.title,
+        actionItems:'', followUpDate:'', followUpStatus:'resolvido', visibilityLevel:'mentoria',
+      });
     }
     if (e.moduleId === 'task' || e.moduleId === 'council') {
       const decision = e.moduleId==='council' && e.values.councilActionVersion==='1';
