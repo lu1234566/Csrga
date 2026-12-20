@@ -110,6 +110,7 @@ export interface TimelineRecord {
   followUpStatus: FollowUpStatus;
   followUpOwner?: string;
   councilDecision?: { term:string; subject:string };
+  reviewedSourceLinkId?: string;
   visibilityLevel: VisibilityLevel;
 }
 

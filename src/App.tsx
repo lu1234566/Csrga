@@ -1,3 +1,4 @@
+import { isReviewedDate, reviewableDocument } from './lib/reviewedDocument';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Lock, Menu, Plus, Save, UserRound, X } from 'lucide-react';
 import { addStudentRows, canRegisterStudents, removeStudent, studentChanges, studentHasHistory, updateStudent, type StudentInput, type StudentRow } from './lib/studentRegistration';
@@ -272,6 +273,12 @@ function AppShell({ initialPrivateDataset, onCloseLink, shared }: { initialPriva
   };
 
   const handleCreateTimelineRecord = (input: Omit<TimelineRecord, 'id'>) => {
+    if (input.reviewedSourceLinkId) {
+      const origin = reviewableDocument(dataset, activeRole, input.studentId, input.reviewedSourceLinkId);
+      if (!origin || origin.category !== input.category || origin.student.classCode !== input.classCode ||
+          input.visibilityLevel !== 'mentoria' || !isReviewedDate(input.occurredAt, getTodayIso()) ||
+          !input.summary.trim() || input.summary.length > 2500) return;
+    }
     const newId = `tl_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     const created: TimelineRecord = { id: newId, ...input };
     const student = dataset.students.find(s => s.id === input.studentId);
