@@ -1,3 +1,4 @@
+import { isReviewedDate, reviewableDocument } from '../lib/reviewedDocument';
 import React, { useMemo, useState } from 'react';
 import { ArrowLeft, Check, CheckCircle2, ChevronLeft, ChevronRight, Copy, ExternalLink, Eye, FileText, Lock, Pencil, Plus } from 'lucide-react';
 import type { AcademicMilestone, HubDataset, MilestoneStatus, PeiRecord, StaffRole, Student, SupportStatus, TeamMember, TimelineCategory, TimelineRecord } from '../types/pedagogical';
@@ -261,6 +262,21 @@ export function StudentPage(props: Props) {
               <p className="item-meta">{snapshot.identity === 'row_only' ? 'Identidade precisa de conferência. ' : 'Nome localizado no título. '}Datas citadas: {snapshot.dateMentions.join(' · ') || 'Não identificadas'}.</p>
               <p className="item-meta">Transcrição não revisada; datas citadas não indicam necessariamente a data do relato.</p>
               <div className="doc-text">{snapshot.text || 'Sem texto.'}</div>
+              {reviewableDocument(dataset, activeRole, student.id, link.id) && <ReviewDocumentForm
+                key={link.id} today={today}
+                onSave={(occurredAt, summary) => {
+                  const origin = reviewableDocument(dataset, activeRole, student.id, link.id);
+                  if (!origin) return;
+                  props.onCreateTimelineRecord({
+                    studentId: student.id, classCode: student.classCode,
+                    authorUid: currentUserUid, authorName: currentUserName,
+                    category: origin.category, occurredAt, summary,
+                    visibilityLevel: 'mentoria', actionItems: '', followUpDate: '',
+                    followUpStatus: 'resolvido', reviewedSourceLinkId: link.id,
+                  });
+                  setTab('timeline');
+                  setCategoryFilter('ALL');
+                }} />}
             </details>}
           </li>;
         })}</ul>
@@ -270,4 +286,21 @@ export function StudentPage(props: Props) {
         students={props.workspace.students} role={activeRole} entries={props.workspace.entries} onChange={props.workspace.onChange} />}
     </div>
   </section>;
+}
+
+
+function ReviewDocumentForm({ today, onSave }: { today: string; onSave: (date: string, summary: string) => void }) {
+  const [date, setDate] = useState('');
+  const [summary, setSummary] = useState('');
+  const [confirmed, setConfirmed] = useState(false);
+  return <form className="doc-snapshot doc-review-form" aria-label="Revisar documento para a linha do tempo" onSubmit={event => {
+    event.preventDefault();
+    if (confirmed && isReviewedDate(date, today) && summary.trim()) onSave(date, summary.trim());
+  }}>
+    <p className="item-meta">Escreva um resumo pedagógico, sem copiar o documento inteiro nem incluir dados de saúde, PEI ou ocorrências. Este registro pode entrar no relatório interno, mas não na pauta da família.</p>
+    <label>Data confirmada do relato <input type="date" required max={today} value={date} onChange={event => setDate(event.target.value)} /></label>
+    <label>Resumo revisado <textarea required maxLength={2500} rows={4} value={summary} onChange={event => setSummary(event.target.value)} /></label>
+    <label><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} /> Conferi a identidade do estudante e a data do relato.</label>
+    <button type="submit" className="btn btn-secondary btn-sm" disabled={!confirmed || !isReviewedDate(date, today) || !summary.trim()}>Registrar resumo interno</button>
+  </form>;
 }

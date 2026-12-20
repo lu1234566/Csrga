@@ -45,7 +45,7 @@ function sourceLink(value:string) {
 export function reviewableReportRecords(dataset: HubDataset, studentId: string, role: StaffRole) {
   if (!canUseStudentReports(role)) return [];
   return dataset.timelineRecords.filter(row => row.studentId===studentId && row.visibilityLevel==='geral'
-    && row.category!=='incident' && canViewTimelineRecord(row,role));
+    && row.category!=='incident' && !row.reviewedSourceLinkId && canViewTimelineRecord(row,role));
 }
 
 export function buildMeetingReport({dataset,student,role,audience,period,approvedFamilyIds = [],today = getTodayIso(),hostname = ''}:{
@@ -71,6 +71,16 @@ export function buildMeetingReport({dataset,student,role,audience,period,approve
     .sort((a,b)=>(a.followUpDate||'9999').localeCompare(b.followUpDate||'9999'));
   const projects=dataset.milestones.filter(m=>m.studentId===student.id);
   const supports=dataset.supportPlans.filter(s=>s.studentId===student.id);
+  // Only explicit project columns from this student's assigned rows. Do not infer status or dates.
+  const projectLabels = new Set(['extended essay','ee','monografia','personal project','projeto pessoal','cas','projeto','projetos','projeto academico']);
+  const sourceProjects = audience==='staff' && dataset.sourceMode==='local'
+    ? [...new Map((dataset.sourceRows??[]).filter(row=>row.studentId===student.id)
+      .flatMap(row=>row.fields)
+      .filter(field=>projectLabels.has(field.label.trim().normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase())
+        && !field.link && field.value.trim() && !/^(?:[-–—]+|n\/?a|não informado)$/i.test(field.value.trim()))
+      .map(field=>[field.label.trim()+'\n'+field.value.trim(),{label:field.label.trim()+' · planilha de origem',
+        detail:field.value.trim()+'\nNão convertido em projeto ativo; situação e prazos não confirmados.'}])).values()]
+    : [];
   const author = (r: TimelineRecord) => staff
     ? [r.followUpOwner&&'Responsável: '+r.followUpOwner,r.authorName&&'Registro: '+r.authorName].filter(Boolean).map(s=>' · '+s).join('')
     : '';
@@ -87,7 +97,7 @@ export function buildMeetingReport({dataset,student,role,audience,period,approve
         {label:'Conselho de classe',detail:student.councilAlert ? 'Acompanhamento indicado' : 'Sem sinalização registrada'},
       ] : []),
     ]},
-    { title:'Projetos e próximos marcos', empty:'Nenhum projeto registrado.', rows:projects.map(m=>({
+    { title:'Projetos e próximos marcos', empty:sourceProjects.length?'Nenhum projeto cadastrado no acompanhamento. Consulte a seção de origem abaixo.':'Nenhum projeto registrado.', rows:projects.map(m=>({
       label:`${MILESTONE_TYPE_LABELS[m.type]} · ${MILESTONE_STATUS_LABELS[m.stageStatus]}`,
       detail:[m.titleOrTopic||'Tema não informado',m.subjectArea,m.supervisorName&&'Supervisão: '+m.supervisorName,
         'Próximo prazo: '+date(m.nextDeadline)].filter(Boolean).join(' · '),
@@ -102,7 +112,7 @@ export function buildMeetingReport({dataset,student,role,audience,period,approve
     }))},
     { title:'Histórico no período', empty:staff?'Nenhum registro pedagógico elegível no período.':'Nenhum registro selecionado para esta pauta.', rows:chronological.map(r=>({
       label:`Data do relato: ${date(r.occurredAt)} · ${TIMELINE_CATEGORY_LABELS[r.category]}${author(r)}`,
-      detail:r.summary + (r.actionItems?.trim()?`\nCombinado: ${r.actionItems}\nSituação: ${statuses[r.followUpStatus]} · Prazo: ${date(r.followUpDate)}`:''),
+      detail:r.summary + (staff&&r.reviewedSourceLinkId?'\nResumo revisado de documento de origem.':'') + (r.actionItems?.trim()?`\nCombinado: ${r.actionItems}\nSituação: ${statuses[r.followUpStatus]} · Prazo: ${date(r.followUpDate)}`:''),
     }))},
     { title:'Para registrar durante a reunião', rows:[
       {label:'Motivo e participantes',detail:'____________________________________________________________'},
@@ -111,6 +121,7 @@ export function buildMeetingReport({dataset,student,role,audience,period,approve
     ]},
   ];
 
+  if(sourceProjects.length)sections.splice(2,0,{title:'Projetos informados na planilha',rows:sourceProjects});
   if(staff && dataset.sourceMode==='local'){
     const references=dataset.legacyLinks.filter(link=>link.studentId===student.id);
     if(references.length)sections.splice(sections.length-1,0,{title:'Documentos vinculados · conferência',rows:references.map(link=>{

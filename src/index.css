@@ -561,3 +561,9 @@
   .app-shell .reconciliation-print { position:absolute; inset:0 auto auto 0; width:100%; padding:0; border:none; box-shadow:none; }
   .reconciliation-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
+
+.doc-review-form { display: grid; gap: .65rem; padding-top: .75rem; }
+.doc-review-form label { display: grid; gap: .3rem; }
+.doc-review-form label:has(input[type="checkbox"]) { display: flex; align-items: flex-start; }
+.doc-review-form textarea { width: 100%; resize: vertical; }
+.doc-review-form button { justify-self: start; }
