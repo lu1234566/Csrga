@@ -181,6 +181,8 @@ export interface TeamMember {
   /** Turmas que a pessoa acompanha. Vazio = todas. */
   classCodes: ClassCode[];
   active: boolean;
+  /** Conta Google da escola. Na base compartilhada, é o que libera a entrada da pessoa. */
+  email?: string;
 }
 
 export interface HubDataset {

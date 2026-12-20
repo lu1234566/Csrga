@@ -25,7 +25,7 @@ type Props = {
   canAssign: (record: TimelineRecord) => boolean;
 };
 const longDate = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
-const MODE_TEXT = { demo: 'Demonstração com dados fictícios.', local: 'Base real no cofre deste navegador.', invite: 'Base real por convite, só nesta sessão.', institutional: 'Sessão institucional.' };
+const MODE_TEXT = { demo: 'Demonstração com dados fictícios.', local: 'Base real no cofre deste navegador.', invite: 'Base real por convite, só nesta sessão.', institutional: 'Base compartilhada: o que você salva aparece para toda a coordenação.' };
 
 export function HomeView(props: Props) {
   const { dataset, role, today, mode, coverage, target, currentUserName, canRecord, me, hasTeam, scope, onScope, onChooseWho, onManageTeam,
@@ -71,7 +71,7 @@ export function HomeView(props: Props) {
       </div>}
     </header>
 
-    {!me && hasTeam && <div className="notice who-notice"><span>Escolha o seu nome para ver primeiro o que está com você.</span>
+    {!me && hasTeam && mode !== 'institutional' && <div className="notice who-notice"><span>Escolha o seu nome para ver primeiro o que está com você.</span>
       <button type="button" className="btn btn-secondary btn-sm" onClick={onChooseWho}>Escolher meu nome</button></div>}
     {!hasTeam && onManageTeam && <div className="notice who-notice"><span>Cadastre a equipe para que cada pessoa veja o próprio trabalho no Início.</span>
       <button type="button" className="btn btn-secondary btn-sm" onClick={onManageTeam}>Cadastrar a equipe</button></div>}

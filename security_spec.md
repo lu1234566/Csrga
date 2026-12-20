@@ -1,39 +1,45 @@
-# Segurança institucional e critérios de homologação
+# Segurança da base compartilhada e critérios de homologação
 
-O modo demonstração continua padrão. Cloud só é habilitado explicitamente por ambiente. O cofre local não é sincronizado com o Firebase. A base real, credenciais, planilhas, dumps, arquivos de restauração e saídas do conversor não pertencem a este repositório.
+O modo demonstração continua padrão. A base compartilhada só é ligada explicitamente por ambiente (`VITE_ENABLE_INSTITUTIONAL_MODE=true` e a configuração pública do Firebase). O cofre local e a versão por convite não são sincronizados com o Firebase. A base real, credenciais, planilhas, dumps, arquivos de restauração e saídas do conversor não pertencem a este repositório.
 
-## Provisionamento (somente administrador institucional)
+## Provisionamento (somente administrador da escola)
 
-1. Configure um projeto Firebase separado de demonstração e testes. Ative Google como provedor e os domínios autorizados corretos. Copie as variáveis públicas do SDK para `.env.local`; nunca coloque credenciais do Admin SDK ou dados estudantis em variáveis Vite.
-2. Provisione pelo Admin SDK/console administrativo o documento `institution/policy` com `{domain: "<domínio exato de e-mail institucional>"}`, sem @, e `staff_profiles/{uid}` com `email` exato, `active: true`, `role` dentre os quatro papéis e `classCodes` autorizados. Não existe cadastro por conta própria nem e-mail pessoal privilegiado. Revogue o perfil ou desative a conta por processo administrado.
-3. Rules e Functions devem apontar para o mesmo banco. A região atual da callable é us-central1; valide residência de dados e altere ambos os lados de forma coordenada antes da implantação. Em projeto com banco nomeado, configure também `FIRESTORE_DATABASE_ID` nas Functions e ajuste a configuração de implantação das rules para esse banco. Verifique os efeitos de git sync/preview sem habilitar o modo institucional automaticamente.
-4. Use credenciais de serviço gerenciadas e acesso mínimo; a callable usa Admin SDK, portanto a checagem de vínculo acontece no código servidor. Nunca execute testes usando o projeto real. Teste inicialmente com emuladores e dados fictícios.
+Passo a passo em [docs/BASE_COMPARTILHADA.md](docs/BASE_COMPARTILHADA.md). Em resumo:
+
+1. Projeto Firebase exclusivo, com Google como único provedor e o domínio do site entre os domínios autorizados. As variáveis `VITE_FIREBASE_*` são públicas; nunca coloque credenciais do Admin SDK, chaves de serviço ou dados estudantis em variáveis Vite.
+2. Publique [`firestore.rules`](firestore.rules) no banco padrão.
+3. Crie à mão um único documento `staff/{e-mail em minúsculas}` com `{email, name, active: true}` para a primeira pessoa. As demais são liberadas pelo site, em Administração › Equipe.
+4. Nunca execute testes usando o projeto real. Os testes usam somente os emuladores, com o projeto `demo-mentoria360`, contas e dados fictícios.
 
 ## Fronteira de acesso
 
-- Google verificado + domínio exato + perfil ativo e e-mail correspondente. Na aplicação a troca de papel é apenas demonstração.
-- A callable `readInstitutional` serve conjuntos filtrados por turma, valida vínculo de registros ao aluno, minimiza campos, não retorna planilhas/links privados e registra leitura de linha do tempo antes de entregar a resposta. Não há paginação acima de 1.000 documentos por coleção; falha explícita nestes casos.
-- Consultas de PEI (coordenação), restrições alimentares (coordenação ou apoio com turmas autorizadas) e pauta de conselho (coordenação ou mentor com turmas autorizadas) usam ações próprias, com registro servidor obrigatório. O acesso direto às coleções sensíveis e a criação/alteração de auditoria pelo navegador são negados. Não se considera que abrir um link externo valide a autorização no Google Drive; suas ACLs exigem validação independente.
-- Escritas de registros de linha do tempo, projetos e apoios passam pelas rules, usam escopo de turma/aluno, verificam campos e preservam `createdAt` em atualizações, sem alteração concorrente do documento do estudante. Cadastros e alterações de turmas exigem revisão específica do administrador.
-- Cobertura não inclui governança institucional de todos os módulos V2, IAM, retenção/limpeza de auditoria, paginação ou política de recuperação. Auditoria não é inviolável para contas Admin SDK; em produção restrinja e monitore as permissões de operadores. Não cadastre dados reais enquanto esses controles e a base legal não forem aprovados.
+- **Identidade:** conta Google com e-mail verificado (`sign_in_provider == google.com`). Sessão anônima, e-mail não verificado ou outro provedor não leem nem gravam nada.
+- **Autorização:** existir `staff/{e-mail}` com `active == true`. Não há cadastro por conta própria. Quem está ativo pode liberar outra pessoa, mas só com e-mail do mesmo domínio que o seu, só com os campos `email`, `name`, `active` e `_by`, e sem desativar a própria conta. Documentos `staff` não podem ser apagados (a revogação é `active: false`). O site observa o próprio documento e encerra a sessão quando o acesso é retirado.
+- **Escopo:** todas as pessoas ativas leem e editam a base inteira, inclusive PEI, saúde, ocorrências, notas restritas e transcrições. O perfil escolhido no topo (coordenação, mentoria, professor, eventos) organiza as telas e os relatórios, mas **não** é uma restrição no servidor. Use a lista `staff` só para a equipe que pode ver tudo.
+- **Gravações:** cada documento gravado leva `_by == uid` de quem gravou e `_at` inteiro; documentos acima de 60 campos são recusados. Estudantes, turmas, registros e demais itens podem ser apagados por quem tem acesso; `meta/dataset` não. `audit_logs` só aceita inclusão com `actorUid == uid`: ninguém edita nem apaga entradas pelo site. Gravações concorrentes em campos diferentes do mesmo item se preservam; no mesmo campo, vale a última.
+- **Navegador:** login só na aba (`browserSessionPersistence`), cache do Firestore só em memória. Nada da base fica gravado no computador depois de fechar a aba. A CSP do Vercel libera somente os domínios do Google necessários para login e Firestore.
+- **Limites conhecidos:** sem paginação além das últimas 200 entradas de auditoria; sem backup automático no plano gratuito; a auditoria registra a conta que gravou, mas uma pessoa com acesso pode apagar itens (não auditoria) ou sobrescrever campos. Contas com papel administrativo no projeto Firebase (console/Admin SDK) ignoram as regras: restrinja e revise esses papéis.
+
+Não cadastre dados reais enquanto a base legal (LGPD), a finalidade, a guarda e a lista de acesso não forem aprovadas pela escola.
 
 ## Matriz defensiva de testes
 
+Coberta por `bun run test:rules` (Firestore Emulator, 17 casos):
+
 1. Sessão anônima não lê dados.
-2. E-mail não verificado não estabelece sessão.
-3. E-mail fora do domínio não estabelece sessão.
-4. Provedor diferente de Google não estabelece sessão.
-5. Perfil ausente/inativo ou com e-mail divergente não estabelece sessão.
-6. Professor vinculado recebe somente a turma associada.
-7. Escrita não pode declarar autor diferente do autenticado.
-8. Documento filho não pode referir turma divergente ou aluno inexistente.
-9. Atualização não pode alterar `createdAt`, identificador do aluno ou a turma.
-10. Cliente não lê PEI diretamente nem cria/edita registro de auditoria.
-11. Ocorrência/restrição não aparece em conjuntos de outros papéis.
-12. Exportação autorizada gera auditoria antes de retornar; falta de acesso ou falha no registro nega a resposta.
+2. E-mail não verificado não lê dados.
+3. Provedor diferente de Google não lê dados.
+4. Conta fora da lista, ou com `active: false`, não lê nem grava.
+5. Pessoa ativa lê e grava itens com `_by` próprio e `_at` inteiro.
+6. Gravação com `_by` de outra pessoa ou sem `_at` é recusada.
+7. Documento acima do limite de campos é recusado.
+8. Coleção fora da lista é recusada; `meta/dataset` não pode ser apagado; itens comuns podem.
+9. Auditoria: inclusão só com `actorUid` próprio; edição e exclusão recusadas.
+10. Liberação de acesso: só mesmo domínio, ID em minúsculas igual ao e-mail, campos permitidos, sem autodesativação e sem exclusão.
+11. Cada pessoa lê o próprio documento `staff` mesmo antes de estar ativa (para a tela "ainda não tem acesso"), e não lê nem lista os das outras.
 
-`node --test functions/policy.test.cjs` testa a política pura com dados sintéticos. Não equivale a testes em emulador, de permissões IAM, nem homologação. A suíte das regras é separada e valida acessos sintéticos reais no Firestore Emulator: `firebase emulators:exec --project demo-mentoria360 --only firestore "node --test functions/firestore.emulator.cjs"`, com Firebase CLI, Java e `@firebase/rules-unit-testing` instalados. É possível também apontar `FIRESTORE_EMULATOR_HOST=127.0.0.1:<porta>` para o JAR oficial já iniciado. A suíte rejeita hosts não locais e usa somente o projeto fictício. Faça ensaio de backup/restauração numa instância isolada (contagens, hash dos artefatos, amostragem e política de acesso), depois piloto institucional autorizado com turma única por duas semanas. Não iniciar piloto com base real por conta de uma passagem em lint/build.
+Coberta por `bun run test:shared` (Auth + Firestore Emulator e navegador, 11 cenários): contas sem acesso e de outro domínio barradas; importação inicial; liberação pela Equipe; duas pessoas editando, cadastrando e registrando ao mesmo tempo, nos dois sentidos; edição simultânea de campos diferentes do mesmo estudante; edição sem conexão enviada ao reconectar; exclusão; matrículas e histórico; recarregar mantém tudo e a auditoria registra as duas contas; desativação fecha a sessão da pessoa na hora e após recarregar.
 
-O histórico Git não foi reescrito: o e-mail de bootstrap e a configuração anteriormente versionados podem continuar acessíveis em commits históricos. Remover o bootstrap no código não substitui revisão de privilégios, regras já implantadas e eventual restrição/rotação de credenciais do projeto anterior.
+Esses testes não equivalem a homologação: não cobrem OAuth real, IAM do projeto, residência de dados, backup e restauração nem piloto. Faça um piloto autorizado com uma turma antes de usar a base inteira. Não iniciar piloto com base real por conta de uma passagem em lint/build.
 
-A suíte `node --test functions/callable.emulator.cjs` valida a callable contra o Firestore Emulator real (Auth simulado por contexto de teste, sem Google/HTTP), com `FIRESTORE_EMULATOR_HOST` local, e verifica vínculo atual e os documentos de auditoria no banco. Instale as dependências do servidor com `npm ci --prefix functions` sob Node 22. No navegador, login institucional usa os tokens apenas em memória: recarregar a página exige nova sessão.
+O histórico Git não foi reescrito: o e-mail de bootstrap e a configuração anteriormente versionados podem continuar acessíveis em commits históricos. Use um projeto Firebase novo para a base compartilhada e revise os privilégios de projetos anteriores.

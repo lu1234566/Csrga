@@ -1,4 +1,5 @@
 import { privateLinkMode } from './privateLink';
+import { sharedConfigured } from './sharedConfig';
 import type { DocumentSnapshot, HubDataset, LegacyLink, StaffRole } from '../types/pedagogical';
 import { canonicalDocument } from './reconciliation';
 
@@ -8,7 +9,7 @@ export function documentSnapshot(dataset:HubDataset, link:LegacyLink):DocumentSn
   return dataset.documentSnapshots?.find(s=>s.linkId===link.id&&s.studentId===link.studentId&&s.documentId===doc?.id);
 }
 export function canReadSnapshot(role:StaffRole,dataset:HubDataset,hostname:string){
-  return role==='coordenacao'&&dataset.sourceMode==='local'&&(privateLinkMode||['localhost','127.0.0.1','[::1]'].includes(hostname));
+  return role==='coordenacao'&&dataset.sourceMode==='local'&&(privateLinkMode||sharedConfigured||['localhost','127.0.0.1','[::1]'].includes(hostname));
 }
 export function snapshotStatus(s?:DocumentSnapshot){
   if(!s||s.status==='unverified')return 'Não verificado';

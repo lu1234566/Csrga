@@ -7,18 +7,17 @@ import { canViewAlert } from '../lib/pedagogicalLogic';
 import { formatSchoolDate } from '../lib/schoolDate';
 import { classLabel, foldText } from '../lib/text';
 import { StudentMeetingReports } from './StudentMeetingReports';
-import { InstitutionalExport } from './InstitutionalExport';
 import { EmptyState, PageHelp, Tabs } from './ui';
 
 export type ReportTab = 'individual' | 'batch' | 'dietary';
 
 type Props = {
-  dataset: HubDataset; fullDataset: HubDataset; scope: ClassScope; role: StaffRole; today: string; institutional: boolean;
+  dataset: HubDataset; fullDataset: HubDataset; scope: ClassScope; role: StaffRole; today: string;
   studentId: string; onStudentChange: (id: string) => void;
   onLogReportExport: (title: string, targetId: string) => void;
 };
 
-export function ReportsView({ dataset, fullDataset, scope, role, today, institutional, studentId, onStudentChange, onLogReportExport }: Props) {
+export function ReportsView({ dataset, fullDataset, scope, role, today, studentId, onStudentChange, onLogReportExport }: Props) {
   const staff = canUseStaffReport(role);
   const [tab, setTab] = useState<ReportTab>('individual');
   const [search, setSearch] = useState('');
@@ -58,7 +57,7 @@ export function ReportsView({ dataset, fullDataset, scope, role, today, institut
       </div>
     </header>
 
-    {institutional ? <InstitutionalExport role={role} students={fullDataset.students} scope={scope} /> : <>
+    {<>
       <div className="no-print">
         <Tabs label="Tipo de relatório" idPrefix="reports" value={current} onChange={id => { setTab(id); setNotice(''); }} items={[
           { id: 'individual', label: 'Relatório individual' },

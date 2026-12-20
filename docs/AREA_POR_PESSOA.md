@@ -20,7 +20,7 @@ Objetivo: cada membro da coordenação abre o site e vê primeiro o próprio tra
 
 - A equipe faz parte da base (`dataset.team`). No cofre local ela é cifrada junto com o resto e só é gravada com **Salvar alterações**. O arquivo de importação pode trazer `team` já preenchido. A importação recusa ids inválidos ou repetidos, turmas desconhecidas e campos fora do formato.
 - O navegador guarda **apenas o identificador** da pessoa escolhida (`localStorage`, chave `mentoria360:quem-usa:<modo>`). O nome nunca sai da base. No modo apresentação nada é guardado.
-- A escolha da pessoa **não é login**. Ela organiza a tela e assina os registros, mas não restringe o acesso: quem abre a base vê o que a coordenação vê. Controle de acesso por pessoa continua dependendo do modo institucional (Firebase com contas Google), desligado por padrão.
+- A escolha da pessoa **não é login**. Ela organiza a tela e assina os registros, mas não restringe o acesso: quem abre a base vê o que a coordenação vê. Na [base compartilhada](BASE_COMPARTILHADA.md) a pessoa é identificada pelo login Google: o site usa o cadastro da Equipe com o mesmo e-mail, sem perguntar.
 
 ## Decisão pendente da escola: uso por várias pessoas
 
@@ -28,7 +28,7 @@ O cofre local fica **num navegador só**. Cada computador tem a própria cópia,
 
 1. **Um computador de referência** com a base real, onde cada pessoa escolhe o próprio nome ao usar. É simples e funciona hoje, mas o uso é sequencial.
 2. **Convite cifrado** ([CONVITE_CIFRADO.md](CONVITE_CIFRADO.md)): todos consultam a mesma fotografia da base, cada um no seu aparelho. Edições valem só na sessão. Serve para consulta e reuniões, não para registrar o dia a dia.
-3. **Modo institucional** ([security_spec.md](../security_spec.md)): cada pessoa entra com a conta Google da escola e os registros vão para um Firebase da escola. É o único caminho com registros compartilhados em tempo real e acesso individual. Depende de aprovação e de configuração pela escola.
+3. **Base compartilhada** ([BASE_COMPARTILHADA.md](BASE_COMPARTILHADA.md)): cada pessoa entra com a conta Google da escola e os registros vão para o Firestore da escola, com salvamento automático. É o único caminho com registros compartilhados em tempo real e acesso individual. Depende de aprovação e de configuração pela escola.
 
 Até essa decisão, o recomendado é o caminho 1, com **Salvar alterações** e **Bloquear base** ao fim de cada uso.
 

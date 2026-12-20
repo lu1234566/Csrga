@@ -1,90 +1,65 @@
-import { privateLinkMode } from './privateLink';
 import { initializeApp } from 'firebase/app';
-import { initializeAuth, inMemoryPersistence, browserPopupRedirectResolver, GoogleAuthProvider, signInWithPopup, signOut, type User } from 'firebase/auth';
-import { doc, getFirestore, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
-import { getFunctions, httpsCallable } from 'firebase/functions';
-import type { AcademicMilestone, HubDataset, StaffRole, Student, SupportPlan, TimelineRecord, PeiRecord, HealthCareAlert } from '../types/pedagogical';
+import {
+  browserPopupRedirectResolver, browserSessionPersistence, connectAuthEmulator, GoogleAuthProvider, initializeAuth, signInWithCredential, signInWithPopup, signOut, type User,
+} from 'firebase/auth';
+import { connectFirestoreEmulator, doc, getDoc, getFirestore, onSnapshot, writeBatch } from 'firebase/firestore';
+import { firebaseConfig, sharedConfigured, useEmulators } from './sharedConfig';
 
-import { presentationMode } from './presentationMode';
-
-const env = import.meta.env;
-const config = {
-  apiKey: env.VITE_FIREBASE_API_KEY,
-  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: env.VITE_FIREBASE_PROJECT_ID,
-  appId: env.VITE_FIREBASE_APP_ID,
-};
-export const firebaseEnabled = !privateLinkMode && !presentationMode && env.VITE_ENABLE_INSTITUTIONAL_MODE === 'true'
-  && Object.values(config).every(value => typeof value === 'string' && value.trim() !== '');
-const app = firebaseEnabled ? initializeApp(config) : null;
-export const auth = app ? initializeAuth(app, { persistence: inMemoryPersistence, popupRedirectResolver: browserPopupRedirectResolver }) : null;
-export const db = app ? getFirestore(app, env.VITE_FIREBASE_DATABASE_ID || '(default)') : null;
-const functions = app ? getFunctions(app, env.VITE_FIREBASE_FUNCTIONS_REGION || 'us-central1') : null;
-
-async function ask<T>(action: string, studentId?: string): Promise<T> {
-  if (!functions || !auth?.currentUser) throw new Error('Sessão institucional indisponível.');
-  return (await httpsCallable<{ action: string; studentId?: string }, T>(functions, 'readInstitutional')(
-    { action, ...(studentId ? { studentId } : {}) },
-  )).data;
+export { sharedConfigured };
+const app = sharedConfigured ? initializeApp(firebaseConfig) : null;
+// A sessão do Google vale só para esta aba: fechar a aba encerra o acesso. Os dados ficam só na memória.
+export const auth = app ? initializeAuth(app, { persistence: browserSessionPersistence, popupRedirectResolver: browserPopupRedirectResolver }) : null;
+export const db = app ? getFirestore(app, import.meta.env.VITE_FIREBASE_DATABASE_ID || '(default)') : null;
+if (useEmulators && auth && db) {
+  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+  connectFirestoreEmulator(db, '127.0.0.1', 8080);
 }
 
-export function getStaffSession() { return ask<{ role: StaffRole }>('session'); }
-export function fetchInstitutionalDataset() { return ask<HubDataset>('dataset'); }
-export function fetchInstitutionalPei(studentId: string) { return ask<PeiRecord | null>('pei', studentId); }
-export function fetchInstitutionalDietaryExport() { return ask<HealthCareAlert[]>('dietary-export'); }
-export function fetchInstitutionalCouncilExport() { return ask<TimelineRecord[]>('council-export'); }
+export const normalizeEmail = (email: string) => email.trim().toLowerCase();
+export const emailDomain = (email: string) => normalizeEmail(email).split('@')[1] ?? '';
 
-export async function signInWithGoogleStaff(): Promise<User> {
-  if (!auth) throw new Error('Firebase institucional não configurado.');
+export async function signInWithGoogle(): Promise<User> {
+  if (!auth) throw new Error('Base compartilhada não configurada.');
+  if (useEmulators) {
+    // Só nos testes com o emulador (projeto demo-*): conta Google fictícia, sem janela do Google.
+    const email = window.prompt('Conta Google de teste (emulador)')?.trim().toLowerCase();
+    if (!email) throw Object.assign(new Error('cancelado'), { code: 'auth/popup-closed-by-user' });
+    const claims = { sub: 'test-' + email.replace(/[^a-z0-9]/g, '-'), email, email_verified: true, name: email.split('@')[0] };
+    return (await signInWithCredential(auth, GoogleAuthProvider.credential(JSON.stringify(claims)))).user;
+  }
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
-  const result = await signInWithPopup(auth, provider);
-  try {
-    await getStaffSession();
-    return result.user;
-  } catch (error) {
-    await signOut(auth);
-    throw error;
+  return (await signInWithPopup(auth, provider)).user;
+}
+export async function signOutGoogle(): Promise<void> { if (auth) await signOut(auth); }
+
+/** Lista de acesso: staff/{e-mail} com active=true. Cada pessoa pode ler a própria entrada. */
+export async function readOwnAccess(user: User): Promise<'ok' | 'none' | 'inactive' | 'unverified'> {
+  if (!db || !user.email) return 'none';
+  if (!user.emailVerified) return 'unverified';
+  const snapshot = await getDoc(doc(db, 'staff', normalizeEmail(user.email)));
+  if (!snapshot.exists()) return 'none';
+  return snapshot.data().active === true ? 'ok' : 'inactive';
+}
+
+/** Avisa quando o acesso da própria conta é retirado com o app aberto, para fechar a sessão na hora. */
+export function watchOwnAccess(user: User, onLost: () => void): () => void {
+  if (!db || !user.email) return () => undefined;
+  return onSnapshot(doc(db, 'staff', normalizeEmail(user.email)), snapshot => {
+    if (!snapshot.exists() || snapshot.data().active !== true) onLost();
+  }, () => onLost());
+}
+
+export type StaffAccess = { email: string; name: string; active: boolean };
+/** Libera ou retira o acesso de colegas. Nunca retira o acesso de quem está gravando. */
+export async function saveStaffAccess(user: User, rows: StaffAccess[]): Promise<void> {
+  if (!db || !user.email || !rows.length) return;
+  const own = normalizeEmail(user.email);
+  const batch = writeBatch(db);
+  for (const row of rows) {
+    const email = normalizeEmail(row.email);
+    if (email === own && !row.active) continue;
+    batch.set(doc(db, 'staff', email), { email, name: row.name.slice(0, 100), active: row.active, _by: user.uid });
   }
-}
-
-export async function signOutStaff(): Promise<void> {
-  if (auth) await signOut(auth);
-}
-
-function writer(student: Student, record: { id: string; studentId: string; classCode: string }) {
-  const user = auth?.currentUser;
-  if (!db || !user) throw new Error('Sessão institucional indisponível.');
-  if (record.studentId !== student.id || record.classCode !== student.classCode) throw new Error('Aluno ou turma incompatível.');
-  return { db, user };
-}
-
-export async function persistTimelineRecord(student: Student, record: TimelineRecord, isNew = true): Promise<void> {
-  const { db, user } = writer(student, record);
-  const { id, ...data } = record;
-  const ref = doc(db, 'timeline_records', id);
-  if (!isNew) {
-    const { followUpStatus, actionItems, followUpDate } = data;
-    await updateDoc(ref, { followUpStatus, actionItems, followUpDate, updatedAt: serverTimestamp() });
-  } else {
-    await setDoc(ref, { ...data, authorUid: user.uid, authorName: (user.displayName || 'Equipe escolar').slice(0, 120), createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
-  }
-}
-
-export async function persistMilestoneUpdate(student: Student, milestone: AcademicMilestone, isNew = false): Promise<void> {
-  const { db, user } = writer(student, milestone);
-  const { id, studentId, classCode, type, ...fields } = milestone;
-  const ref = doc(db, 'academic_milestones', id);
-  const payload = { ...fields, updatedByUid: user.uid, updatedAt: serverTimestamp() };
-  if (isNew) await setDoc(ref, { ...payload, studentId, classCode, type, createdAt: serverTimestamp() });
-  else await updateDoc(ref, payload);
-}
-
-export async function persistSupportUpdate(student: Student, plan: SupportPlan, isNew = false): Promise<void> {
-  const { db, user } = writer(student, plan);
-  const { id, studentId, classCode, subject, status } = plan;
-  const ref = doc(db, 'support_plans', id);
-  const payload = { status, updatedByUid: user.uid, updatedAt: serverTimestamp() };
-  if (isNew) await setDoc(ref, { ...payload, studentId, classCode, subject, hasPei: false, createdAt: serverTimestamp() });
-  else await updateDoc(ref, payload);
+  await batch.commit();
 }

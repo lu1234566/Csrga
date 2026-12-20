@@ -42,8 +42,8 @@ export function frequency(entries: WorkspaceEntry[], referralId:string) {
 }
 export function permitted(moduleId:string, role:StaffRole) {return MODULES.some(m=>m.id===moduleId && m.roles.includes(role));}
 const FINAL_STATUSES=['Resolvido','Concluído','Encerrado','Aceita','Recusada','Entrega','Cancelada'];
-type WorkspaceProps={privateMode?:boolean;linkMode?:boolean;students:Student[];role:StaffRole;entries:WorkspaceEntry[];onChange:React.Dispatch<React.SetStateAction<WorkspaceEntry[]>>;compact?:boolean;fixedStudentId?:string};
-export function WorkspaceV2({privateMode=false,linkMode=false,students,role,entries,onChange,compact=false,fixedStudentId}:WorkspaceProps) {
+type WorkspaceProps={privateMode?:boolean;linkMode?:boolean;shared?:boolean;students:Student[];role:StaffRole;entries:WorkspaceEntry[];onChange:React.Dispatch<React.SetStateAction<WorkspaceEntry[]>>;compact?:boolean;fixedStudentId?:string};
+export function WorkspaceV2({privateMode=false,linkMode=false,shared=false,students,role,entries,onChange,compact=false,fixedStudentId}:WorkspaceProps) {
   const allowed=MODULES.filter(m=>m.roles.includes(role));
   const [selected,setSelected]=useState(compact?'meeting':'task');
   const [collegeTab,setCollegeTab]=useState<'overview'|'records'>(fixedStudentId?'records':'overview');
@@ -69,7 +69,7 @@ export function WorkspaceV2({privateMode=false,linkMode=false,students,role,entr
   const late=scoped.filter(e=>e.values.deadline&&e.values.deadline<today&&!FINAL_STATUSES.includes(e.status)).length;
   const countFor=(id:string)=>scoped.filter(e=>e.moduleId===id).length;
   const years=[...new Set([thisYear-2,thisYear-1,thisYear,thisYear+1,year,...entries.map(e=>e.year)])].sort((a,b)=>a-b);
-  const savedNote=privateMode&&!linkMode?'Salve as alterações no cofre (botão no topo).':'Vale somente nesta sessão.';
+  const savedNote=shared?'Salvo na base compartilhada.':privateMode&&!linkMode?'Salve as alterações no cofre (botão no topo).':'Vale somente nesta sessão.';
   const start=(studentId=studentFilter)=>{setError('');setNotice('');if(module.id==='college')setCollegeTab('records');setDraft({id:crypto.randomUUID(),moduleId:module.id,studentId,year,title:'',status:module.statuses[0],values:{},updatedAt:''});};
   const choose=(id:string)=>{setSelected(id);setDraft(null);setError('');setNotice('');};
   function save(event:React.FormEvent) {
@@ -113,7 +113,7 @@ export function WorkspaceV2({privateMode=false,linkMode=false,students,role,entr
   }
   const groups=Array.from(new Set(allowed.map(m=>m.group)));
   return <section className="stack workspace" aria-label="Registros detalhados">
-    {!compact&&<header className="page-head"><div className="min-w-0"><h2 className="section-title">Registros detalhados</h2><p className="page-description">{linkMode ? 'Base real por convite. Alterações valem somente nesta sessão.' : privateMode ? 'Base real no cofre local. Salve as alterações no topo.' : 'Demonstração: registros fictícios, perdidos ao recarregar.'} Os registros do ano letivo aparecem também na ficha e nos painéis.</p></div></header>}
+    {!compact&&<header className="page-head"><div className="min-w-0"><h2 className="section-title">Registros detalhados</h2><p className="page-description">{shared ? 'Base compartilhada: cada registro é salvo para toda a coordenação.' : linkMode ? 'Base real por convite. Alterações valem somente nesta sessão.' : privateMode ? 'Base real no cofre local. Salve as alterações no topo.' : 'Demonstração: registros fictícios, perdidos ao recarregar.'} Os registros do ano letivo aparecem também na ficha e nos painéis.</p></div></header>}
     {compact&&<p className="field-hint">Matrículas, reuniões, apoios, PEI, projetos IB, college e atividades deste estudante. Reuniões marcadas como “Realizada” contam como último contato.</p>}
     {!compact&&<div className="stat-row stat-row-sm">{[['Ano letivo',year],['Registros acessíveis',scoped.length],['Prazos vencidos',late]].map(([label,value])=><div key={label} className="stat stat-static"><span className="stat-value">{value}</span><span className="stat-label">{label}</span></div>)}</div>}
     <div className="workspace-layout">

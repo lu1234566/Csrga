@@ -1,6 +1,6 @@
 # Cofre local cifrado
 
-Use apenas em navegador, equipamento e origem autorizados pela escola. Não envie a base, inventário nem revisão a serviços externos, ao AI Studio ou ao Git. O modo institucional não importa o cofre nem envia seus dados para o Firebase.
+Use apenas em navegador, equipamento e origem autorizados pela escola. Não envie a base, inventário nem revisão a serviços externos, ao AI Studio ou ao Git. A base compartilhada não lê o cofre nem envia seus dados para o Firebase: ela é carregada a partir do arquivo JSON, uma única vez, por quem tem acesso.
 
 1. No modo local, selecione o JSON produzido pelo conversor, defina uma senha exclusiva (12 ou mais caracteres) e importe.
 2. Salve explicitamente após editar. O indicador e o aviso do navegador sinalizam alterações não salvas; eles não são um backup.

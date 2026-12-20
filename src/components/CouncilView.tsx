@@ -6,12 +6,11 @@ import { councilDueLabel, lessonsForCouncil, type CouncilDecisionDraft } from '.
 import { formatSchoolDate } from '../lib/schoolDate';
 import { classLabel } from '../lib/text';
 import { CouncilClosing } from './CouncilClosing';
-import { InstitutionalExport } from './InstitutionalExport';
 import { PageHelp } from './ui';
 
 type Props = {
   dataset: HubDataset; classFilter: ClassCode | 'ALL'; onClassFilterChange: (code: ClassCode | 'ALL') => void;
-  role: StaffRole; today: string; institutional: boolean;
+  role: StaffRole; today: string;
   onOpenStudent: (student: Student) => void;
   onConvokeSupport: (student: Student, subject: string) => void;
   onSaveCouncilDecision: (draft: CouncilDecisionDraft, existingId?: string) => string | undefined;
@@ -20,7 +19,7 @@ type Props = {
   me?: TeamMember;
 };
 
-export function CouncilView({ dataset, classFilter, onClassFilterChange, role, today, institutional, onOpenStudent, onConvokeSupport, onSaveCouncilDecision, onResolveFollowUp, onLogReportExport, me }: Props) {
+export function CouncilView({ dataset, classFilter, onClassFilterChange, role, today, onOpenStudent, onConvokeSupport, onSaveCouncilDecision, onResolveFollowUp, onLogReportExport, me }: Props) {
   const mine = dataset.classes.find(c => me?.classCodes.includes(c.code));
   const classCode: ClassCode = classFilter === 'ALL' ? (mine?.code ?? dataset.classes[0]?.code ?? '1MIN1') : classFilter;
   const [subjects, setSubjects] = useState<Record<string, string>>({});
@@ -57,12 +56,12 @@ export function CouncilView({ dataset, classFilter, onClassFilterChange, role, t
             {dataset.classes.map(c => <option key={c.code} value={c.code}>{classLabel(c.code)} ({c.studentCount})</option>)}
           </select>
         </label>
-        {!institutional && <button type="button" className="btn btn-secondary" onClick={print}><Printer size={16} aria-hidden="true" /> Imprimir pauta</button>}
+        {<button type="button" className="btn btn-secondary" onClick={print}><Printer size={16} aria-hidden="true" /> Imprimir pauta</button>}
       </div>
     </header>
     {notice && <p role="status" className="notice notice-ok no-print">{notice}</p>}
 
-    {institutional ? <InstitutionalExport role={role} students={dataset.students} scope={classCode} /> : <>
+    {<>
       <section className="card no-print" aria-labelledby="council-queue-title">
         <div className="card-head"><div><h2 id="council-queue-title">Sinalizados sem apoio</h2><p>O conselho indicou acompanhamento, mas ainda não há apoio ativo.</p></div>
           <span className="count-badge" data-tone={queue.length ? 'danger' : undefined}>{queue.length}</span></div>

@@ -7,7 +7,7 @@ import { getTodayIso } from '../lib/schoolDate';
 import { classLabel } from '../lib/text';
 import { Field, describedBy } from './ui';
 
-export type RegistrationMode = 'demo' | 'vault' | 'invite';
+export type RegistrationMode = 'demo' | 'vault' | 'invite' | 'shared';
 export type RegistrationTab = 'manual' | 'batch';
 /** Either the error to show, or the ids of the students just registered. */
 export type RegisterResult = { error: string } | { ids: string[] };
@@ -41,6 +41,7 @@ const focusFirstInvalid = (form: HTMLFormElement | null) =>
 export const registrationNotice = (mode: RegistrationMode) => mode === 'invite'
   ? 'Nesta sessão por convite, cadastros e edições não são sincronizados e se perdem ao encerrar.'
   : mode === 'vault' ? 'As mudanças entram na base aberta. Depois, use "Salvar alterações" para gravar no cofre.'
+  : mode === 'shared' ? 'As mudanças são salvas na base compartilhada e aparecem para toda a coordenação.'
   : 'Demonstração: use apenas informações fictícias.';
 
 /** The registration fields, shared by "new student" and "edit student". */
@@ -150,7 +151,7 @@ export function StudentRegistration({ students, classFilter, mode, initialTab = 
     </div>
     <p className="notice">{registrationNotice(mode)}</p>
     {done && <p role="status" className="notice notice-ok">
-      {done.name ? `${done.name} cadastrado(a).` : `${done.count} estudante(s) cadastrado(s).`} {mode === 'vault' ? 'Salve as alterações no cofre.' : 'Disponível nesta sessão.'}
+      {done.name ? `${done.name} cadastrado(a).` : `${done.count} estudante(s) cadastrado(s).`} {mode === 'vault' ? 'Salve as alterações no cofre.' : mode === 'shared' ? 'Salvo na base compartilhada.' : 'Disponível nesta sessão.'}
       {done.id && onOpenStudent && <> <button type="button" className="link-btn" onClick={() => onOpenStudent(done.id!)}>Abrir ficha</button></>}
       {onDone && <> <button type="button" className="link-btn" onClick={onDone}>Concluir</button></>}
     </p>}
