@@ -1,4 +1,5 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import { syntheticPrivateBase } from '../src/lib/syntheticPrivateFixture';
 import type { HubDataset, Student } from '../src/types/pedagogical';
 import { label, nav, topbar } from './helpers';
@@ -110,7 +111,9 @@ test('equipe: Ana se cadastra, libera Bia e o domínio externo é recusado', asy
   await expect(panel.getByRole('list', { name: 'Pessoas da equipe' }).getByRole('listitem').filter({ hasText: 'Profa. Bia Teste' })).toContainText(BIA);
   await saved(ana);
   await expect.poll(async () => (await serverDocs('staff')).find(s => s.email === BIA)?.active).toBe(true);
-  expect((await serverDocs('team_members')).map(m => `${m.name} <${m.email}>`).sort()).toEqual([`Coord. Ana Teste <${ANA}>`, `Profa. Bia Teste <${BIA}>`]);
+  // "Salvo" pode aparecer antes de a gravação da equipe começar: espera o banco.
+  await expect.poll(async () => (await serverDocs('team_members')).map(m => `${m.name} <${m.email}>`).sort())
+    .toEqual([`Coord. Ana Teste <${ANA}>`, `Profa. Bia Teste <${BIA}>`]);
   expect((await serverDocs('staff')).some(s => s.email === FORA)).toBe(false);
 });
 
@@ -188,6 +191,25 @@ test('mesmo estudante, campos diferentes, ao mesmo tempo: nenhuma mudança se pe
   await saved(ana); await saved(bia);
   const doc = (await serverDocs('students')).find(st => st.id === 'aluno-1')!;
   expect([doc.fullName, doc.classCode]).toEqual(['Aluna Um (nome pela Ana)', '1MIN1']);
+});
+
+test('formulário aberto enquanto outra pessoa salva: ao gravar, só o campo mudado vai, e a turma nova fica', async () => {
+  const form = (page: Page) => page.getByRole('dialog', { name: 'Editar cadastro' }).getByRole('form', { name: 'Editar cadastro' });
+  await directory(ana).getByRole('button', { name: 'Editar cadastro de Aluno Quatro (Bia)' }).click();
+  await expect(form(ana).getByLabel('Turma')).toHaveValue('3MIN1');
+  // Bia muda a turma e salva enquanto o formulário da Ana continua aberto.
+  await directory(bia).getByRole('button', { name: 'Editar cadastro de Aluno Quatro (Bia)' }).click();
+  await form(bia).getByLabel('Turma').selectOption('2MIN1');
+  await form(bia).getByRole('button', { name: 'Salvar alterações' }).click();
+  await saved(bia);
+  await expect(form(ana).getByTestId('edit-updated-meanwhile')).toBeVisible();
+  await expect(form(ana).getByLabel('Turma')).toHaveValue('2MIN1');
+  await form(ana).getByLabel('Nome completo').fill('Aluno Quatro (Bia e Ana)');
+  await form(ana).getByRole('button', { name: 'Salvar alterações' }).click();
+  await saved(ana);
+  for (const page of [ana, bia]) await expect(directory(page).getByRole('row', { name: /Aluno Quatro \(Bia e Ana\)/ })).toContainText('2MIN1');
+  const doc = (await serverDocs('students')).find(st => st.id === 'aluno-4')!;
+  expect([doc.fullName, doc.classCode, doc.programStage]).toEqual(['Aluno Quatro (Bia e Ana)', '2MIN1', 'DP']);
 });
 
 test('sem internet: a alteração espera e é enviada quando a conexão volta', async () => {
@@ -268,4 +290,33 @@ test('Ana não retira o próprio acesso; ao desativar Bia, a sessão dela fecha 
   await bia.reload();
   await expect(bia.getByRole('alert')).toContainText('O acesso desta conta foi desativado');
   await saved(ana);
+});
+
+test('cópia de segurança: Ana baixa, a base se perde e a cópia é importada de volta com os registros detalhados', async ({ browser }) => {
+  await nav(ana, 'Administração').click();
+  await ana.getByRole('tab', { name: /^Base compartilhada/ }).click();
+  const [download] = await Promise.all([ana.waitForEvent('download'), ana.getByRole('button', { name: 'Baixar cópia de segurança' }).click()]);
+  expect(download.suggestedFilename()).toMatch(/^mentoria360-copia-de-seguranca-\d{4}-\d{2}-\d{2}\.json$/);
+  // Lê já: o arquivo baixado some quando a janela é fechada.
+  const raw = readFileSync(await download.path(), 'utf8');
+  const backup = JSON.parse(raw);
+  const students = (await serverDocs('students')).map(s => s.fullName).sort();
+  expect(backup.format).toBe('mentoria360-local-v2');
+  expect(backup.dataset.students.map((s: Student) => s.fullName).sort()).toEqual(students);
+  expect(backup.workspaceEntries.map((e: { title: string }) => e.title)).toContain('Matrícula fictícia registrada pela Bia');
+  await expect.poll(async () => (await serverDocs('audit_logs')).some(a => a.action === 'EXPORTACAO_BASE')).toBe(true);
+
+  // Simula a perda da base: tudo apagado, só a primeira pessoa recadastrada no console.
+  await ana.context().close();
+  await bia.context().close();
+  await resetEmulators();
+  ana = await session(browser, ANA);
+  await expect(ana.getByRole('heading', { name: 'Base compartilhada vazia' })).toBeVisible();
+  await ana.getByLabel('Arquivo da base (JSON)').setInputFiles({ name: download.suggestedFilename(), mimeType: 'application/json', buffer: Buffer.from(raw) });
+  await ana.getByRole('button', { name: 'Importar para a base compartilhada' }).click();
+  await opened(ana);
+  await saved(ana);
+  expect((await serverDocs('students')).map(s => s.fullName).sort()).toEqual(students);
+  expect((await serverDocs('workspace_entries')).map(e => e.title)).toContain('Matrícula fictícia registrada pela Bia');
+  expect((await serverDocs('team_members')).map(m => m.name).sort()).toEqual(['Coord. Ana Teste', 'Profa. Bia Teste']);
 });

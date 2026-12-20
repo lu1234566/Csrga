@@ -1,4 +1,3 @@
-import { isReviewedDate, reviewableDocument } from '../lib/reviewedDocument';
 import React, { useMemo, useState } from 'react';
 import { ArrowLeft, Check, CheckCircle2, ChevronLeft, ChevronRight, Copy, ExternalLink, Eye, FileText, Lock, Pencil, Plus } from 'lucide-react';
 import type { AcademicMilestone, HubDataset, MilestoneStatus, PeiRecord, StaffRole, Student, SupportStatus, TeamMember, TimelineCategory, TimelineRecord } from '../types/pedagogical';
@@ -10,6 +9,8 @@ import {
 import { canReadSnapshot, documentSnapshot, snapshotStatus } from '../lib/documentSnapshots';
 import { CONTACT_LABELS, dueText, shortDate, type StudentCoverage } from '../lib/coverage';
 import { classLabel, initials } from '../lib/text';
+import { isReviewedDate, reviewableDocument } from '../lib/reviewedDocument';
+import { formatSchoolDate } from '../lib/schoolDate';
 import { ContactCell, Tabs } from './ui';
 import { RecordForm } from './RecordForm';
 import { WorkspaceV2, type WorkspaceEntry } from './WorkspaceV2';
@@ -251,10 +252,13 @@ export function StudentPage(props: Props) {
         <ul className="item-list">{links.map(link => {
           const snapshot = documentSnapshot(dataset, link);
           const canRead = canReadSnapshot(activeRole, dataset, window.location.hostname);
+          const summaries = dataset.timelineRecords.filter(r => r.reviewedSourceLinkId === link.id && r.studentId === student.id)
+            .map(r => r.occurredAt.slice(0, 10)).sort();
           return <li key={link.id} className="doc-item">
             <div className="doc-row">
               <div className="min-w-0"><p className="item-text"><strong>{link.title}</strong></p>
-                <p className="item-meta">{link.category} · {local ? snapshotStatus(snapshot) : `Migrado em ${shortDate(link.migratedAt, today)}`}</p></div>
+                <p className="item-meta">{link.category} · {local ? snapshotStatus(snapshot) : `Migrado em ${shortDate(link.migratedAt, today)}`}
+                  {summaries.length > 0 && ` · ${summaries.length} ${summaries.length === 1 ? 'resumo registrado' : 'resumos registrados'}`}</p></div>
               {snapshot?.status !== 'held' && <a className="btn btn-ghost btn-sm" href={link.googleDocUrl} target="_blank" rel="noopener noreferrer">Abrir Doc <ExternalLink size={14} aria-hidden="true" /></a>}
             </div>
             {canRead && snapshot?.status === 'read' && <details className="doc-snapshot">
@@ -263,7 +267,8 @@ export function StudentPage(props: Props) {
               <p className="item-meta">Transcrição não revisada; datas citadas não indicam necessariamente a data do relato.</p>
               <div className="doc-text">{snapshot.text || 'Sem texto.'}</div>
               {reviewableDocument(dataset, activeRole, student.id, link.id) && <ReviewDocumentForm
-                key={link.id} today={today}
+                key={link.id} today={today} saveNotice={props.saveNotice}
+                existing={summaries.map(d => formatSchoolDate(d))}
                 onSave={(occurredAt, summary) => {
                   const origin = reviewableDocument(dataset, activeRole, student.id, link.id);
                   if (!origin) return;
@@ -289,7 +294,9 @@ export function StudentPage(props: Props) {
 }
 
 
-function ReviewDocumentForm({ today, onSave }: { today: string; onSave: (date: string, summary: string) => void }) {
+function ReviewDocumentForm({ today, saveNotice, existing, onSave }: {
+  today: string; saveNotice?: string; existing: string[]; onSave: (date: string, summary: string) => void;
+}) {
   const [date, setDate] = useState('');
   const [summary, setSummary] = useState('');
   const [confirmed, setConfirmed] = useState(false);
@@ -298,9 +305,11 @@ function ReviewDocumentForm({ today, onSave }: { today: string; onSave: (date: s
     if (confirmed && isReviewedDate(date, today) && summary.trim()) onSave(date, summary.trim());
   }}>
     <p className="item-meta">Escreva um resumo pedagógico, sem copiar o documento inteiro nem incluir dados de saúde, PEI ou ocorrências. Este registro pode entrar no relatório interno, mas não na pauta da família.</p>
+    {existing.length > 0 && <p className="item-meta" data-testid="doc-review-existing">Já registrados deste documento: {existing.join(', ')}. Confira antes para não repetir um relato.</p>}
     <label>Data confirmada do relato <input type="date" required max={today} value={date} onChange={event => setDate(event.target.value)} /></label>
     <label>Resumo revisado <textarea required maxLength={2500} rows={4} value={summary} onChange={event => setSummary(event.target.value)} /></label>
     <label><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} /> Conferi a identidade do estudante e a data do relato.</label>
     <button type="submit" className="btn btn-secondary btn-sm" disabled={!confirmed || !isReviewedDate(date, today) || !summary.trim()}>Registrar resumo interno</button>
+    {saveNotice && <p className="item-meta">{saveNotice}</p>}
   </form>;
 }

@@ -1,16 +1,18 @@
-import { isReviewedDate, reviewableDocument } from './lib/reviewedDocument';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { isReviewedDate, reviewableDocument } from './lib/reviewedDocument';
 import { Lock, Menu, Plus, Save, UserRound, X } from 'lucide-react';
-import { addStudentRows, canRegisterStudents, removeStudent, studentChanges, studentHasHistory, updateStudent, type StudentInput, type StudentRow } from './lib/studentRegistration';
+import { addStudentRows, canRegisterStudents, mergeStudentEdit, removeStudent, studentChanges, studentHasHistory, updateStudent, type StudentInput, type StudentRow } from './lib/studentRegistration';
 import { privateLinkMode } from './lib/privateLink';
 import { DOC_CHECK_MODULE, makeDocCheck, type DocCheckInput } from './lib/reconciliation';
 import { makeCouncilEntry, type CouncilDecisionDraft } from './lib/councilDecision';
-import { getTodayIso } from './lib/schoolDate';
+import { getTodayIso, nowFormatted } from './lib/schoolDate';
+import { downloadReport } from './lib/meetingReportFiles';
 import { projectWorkspace, workspaceId } from './lib/workspaceProjection';
 import { sharedConfigured } from './lib/sharedConfig';
 import { saveStaffAccess } from './lib/firebase';
 import { applyDatasetChanges, applyEntryChanges } from './lib/sharedStore';
-import { readPrivateBase } from './lib/privateImport';
+import { readPrivateBackup, serializeBackup } from './lib/privateImport';
 import { hasPrivateVault, writePrivateVault, openPrivateVault, removePrivateVault } from './lib/privateVault';
 import { scopeDataset } from './lib/classScope';
 import { computeCoverage, DEFAULT_CONTACT_TARGET } from './lib/coverage';
@@ -56,11 +58,6 @@ const BACK_LABELS: Partial<Record<ActiveView, string>> = {
   home: 'Voltar ao início', classes: 'Voltar à turma', council: 'Voltar ao conselho', reports: 'Voltar aos relatórios', student: 'Voltar à busca', admin: 'Voltar à administração',
 };
 
-function nowFormatted(): string {
-  const d = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
 
 const demoDataset = () => withDemoTeam(rebaseDemoDates(generateSeedDataset2026(), getTodayIso()));
 function loadInitialDataset(): HubDataset { return presentationMode ? createPresentationDataset() : demoDataset(); }
@@ -123,10 +120,17 @@ function AppShell({ initialPrivateDataset, onCloseLink, shared }: { initialPriva
   const sync = shared?.sync;
   useEffect(() => {
     if (!sync) return;
+    let replaying = true;
     sync.onRemote(changes => {
-      setDataset(prev => applyDatasetChanges(prev, changes, sync.context));
-      setWorkspaceEntries(prev => applyEntryChanges(prev, changes, sync.context));
+      const apply = () => {
+        setDataset(prev => applyDatasetChanges(prev, changes, sync.context));
+        setWorkspaceEntries(prev => applyEntryChanges(prev, changes, sync.context));
+      };
+      // Mudança de outra pessoa entra na tela na hora: um clique logo em seguida (salvar um formulário, por exemplo)
+      // já trabalha sobre a base com essa mudança, e não sobre a tela anterior, o que a esconderia aqui.
+      if (replaying) apply(); else flushSync(apply);
     });
+    replaying = false;
     return () => sync.onRemote(null);
   }, [sync]);
   useEffect(() => { sync?.push({ dataset, entries: workspaceEntries }); }, [sync, dataset, workspaceEntries]);
@@ -200,14 +204,24 @@ function AppShell({ initialPrivateDataset, onCloseLink, shared }: { initialPriva
     setSavedSnapshot({ dataset: imported, entries }); setSessionPassword(password); setVaultError('');
     setHomeScope('mine'); setWhoOpen(needsWho(imported, 'local', chosenMember.local));
   };
+  /** Base compartilhada: cópia reimportável (mesmo formato da importação), registrada na auditoria. */
+  const handleBackup = () => {
+    if (!shared || (shared.sync.pending ?? 0) > 0) return;
+    if (!window.confirm('A cópia de segurança tem todos os dados dos estudantes, sem senha. Guarde-a só em local autorizado pela escola. Baixar agora?')) return;
+    const day = getTodayIso();
+    const bytes = new TextEncoder().encode(serializeBackup(dataset, workspaceEntries, new Date().toISOString()));
+    downloadReport(bytes, `mentoria360-copia-de-seguranca-${day}.json`, 'application/json');
+    appendAudit('EXPORTACAO_BASE', 'dataset', 'base', `Cópia de segurança da base baixada (${dataset.students.length} estudantes)`);
+    showToast('Cópia de segurança baixada.');
+  };
   const handlePrivateImport = async (file: File, password: string) => {
     if (vaultBusy || vaultExists !== false || authUser || authLoading) return;
     setVaultBusy(true); setVaultError('');
     try {
       if (await hasPrivateVault()) throw new Error('Já existe uma base salva. Desbloqueie-a ou remova-a antes de importar outra.');
-      const imported = await readPrivateBase(file);
-      await writePrivateVault({ dataset: imported, entries: [] }, password, true);
-      setVaultExists(true); activatePrivate(imported, [], password);
+      const { dataset: imported, entries: importedEntries } = await readPrivateBackup(file);
+      await writePrivateVault({ dataset: imported, entries: importedEntries }, password, true);
+      setVaultExists(true); activatePrivate(imported, importedEntries, password);
       showToast(`${imported.students.length} cadastros reais carregados e base cifrada salva neste navegador.`);
     } catch (e) { setVaultError(e instanceof Error ? e.message : 'Falha ao salvar a base.'); } finally { setVaultBusy(false); }
   };
@@ -244,11 +258,12 @@ function AppShell({ initialPrivateDataset, onCloseLink, shared }: { initialPriva
       return { ids: next.students.slice(dataset.students.length).map(s => s.id) };
     } catch (err) { return { error: err instanceof Error ? err.message : 'Não foi possível cadastrar.' }; }
   };
-  const handleStudentUpdate = (id: string, input: StudentInput): string | null => {
+  const handleStudentUpdate = (id: string, input: StudentInput, opened: StudentInput): string | null => {
     if (!canManageStudents) return 'Edição indisponível neste perfil.';
     try {
       const before = dataset.students.find(s => s.id === id);
-      const next = updateStudent(dataset, id, input, activeRole);
+      // Only the fields changed in the form: what another coordinator saved since it opened stays.
+      const next = updateStudent(dataset, id, before ? mergeStudentEdit(before, opened, input) : input, activeRole);
       const after = next.students.find(s => s.id === id);
       const changes = before && after ? studentChanges(before, after) : [];
       setEditingStudentId(null);
@@ -355,7 +370,7 @@ function AppShell({ initialPrivateDataset, onCloseLink, shared }: { initialPriva
     // Base compartilhada: o e-mail da pessoa na equipe libera (ou retira) a entrada com Google.
     if (shared) {
       const changes = accessChanges(previous, next);
-      if (changes.length) void saveStaffAccess(shared.user, changes).catch(() => showToast('A equipe foi salva, mas o banco recusou a mudança de acesso. Confira os e-mails.'));
+      if (changes.length) void saveStaffAccess(shared.user, changes).catch(() => showToast('A equipe foi salva, mas o banco recusou a mudança de acesso. Confira os e-mails: contas pessoais (Gmail, Hotmail…) só são liberadas no console do Firebase.'));
     }
   };
   const canAssign = (record: TimelineRecord) => Boolean(me) && canResolve(record);
@@ -455,7 +470,9 @@ function AppShell({ initialPrivateDataset, onCloseLink, shared }: { initialPriva
     ? viewDataset.students.filter(s => s.classCode === selectedStudent.classCode).sort((a, b) => a.fullName.localeCompare(b.fullName, 'pt-BR'))
     : [], [viewDataset.students, selectedStudent]);
   const recentStudents = recentIds.map(id => viewDataset.students.find(s => s.id === id)).filter((s): s is Student => Boolean(s));
-  const saveNotice = dataMode === 'institutional' ? 'O registro é salvo na base compartilhada e aparece para toda a coordenação.' : isPrivate ? 'Depois de salvar o registro, use "Salvar alterações" para gravá-lo no cofre.' : privateLinkMode ? 'Nesta sessão por convite, o registro não é salvo ao encerrar.' : undefined;
+  const saveNotice = dataMode === 'institutional' ? 'O registro é salvo na base compartilhada e aparece para toda a coordenação.'
+    : dataMode === 'invite' ? 'Nesta sessão por convite, o registro não é salvo ao encerrar.'
+    : dataMode === 'local' ? 'Depois de salvar o registro, use "Salvar alterações" para gravá-lo no cofre.' : undefined;
   const workspaceAvailable = !eventsOnly;
   const quickStudent = quickRecord.studentId ? viewDataset.students.find(s => s.id === quickRecord.studentId) : undefined;
   const editingStudent = editingStudentId ? dataset.students.find(s => s.id === editingStudentId) : undefined;
@@ -543,6 +560,7 @@ function AppShell({ initialPrivateDataset, onCloseLink, shared }: { initialPriva
             onLogReportExport={(label, targetId) => appendAudit('EXPORTACAO_RELATORIO', 'report', targetId, label)} />}
 
           {view === 'admin' && <AdminView tab={adminTab} onTab={setAdminTab} dataMode={dataMode} dataset={viewDataset} role={activeRole}
+            onBackup={shared ? handleBackup : undefined}
             entries={workspaceEntries} roleLocked={isPrivate || Boolean(authUser) || authLoading}
             onAddStudents={tab => setRegistrationTab(tab)} onEditStudent={student => setEditingStudentId(student.id)} onOpenStudent={student => openStudent(student)}
             onCheck={handleDocumentCheck} onChangeRole={handleChangeRole}
@@ -576,7 +594,7 @@ function AppShell({ initialPrivateDataset, onCloseLink, shared }: { initialPriva
       <Dialog open={Boolean(editingStudent) && canManageStudents} title="Editar cadastro" size="lg" onClose={() => setEditingStudentId(null)}
         description={editingStudent ? editingStudent.fullName : undefined}>
         {editingStudent && <StudentEditForm key={editingStudent.id} student={editingStudent} students={dataset.students} mode={registrationMode}
-          onSave={input => handleStudentUpdate(editingStudent.id, input)} onCancel={() => setEditingStudentId(null)}
+          onSave={(input, opened) => handleStudentUpdate(editingStudent.id, input, opened)} onCancel={() => setEditingStudentId(null)}
           onDelete={studentHasHistory(dataset, editingStudent.id, workspaceEntries) ? undefined : () => handleStudentRemove(editingStudent.id)} />}
       </Dialog>
     </div>

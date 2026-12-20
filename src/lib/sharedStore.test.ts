@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { syntheticPrivateBase } from './syntheticPrivateFixture';
 import {
-  META_PATH, applyDatasetChanges, applyEntryChanges, canonical, decodeId, encodeId, fromDocs, packItems, planPush, stripMeta, toDocs,
+  META_PATH, applyDatasetChanges, emptyDataset, importState, applyEntryChanges, canonical, decodeId, encodeId, fromDocs, packItems, planPush, stripMeta, toDocs,
   type DocData, type SharedState,
 } from './sharedStore';
 import type { HubDataset, LegacyLink, TimelineRecord } from '../types/pedagogical';
@@ -124,4 +124,15 @@ describe('base compartilhada: mudanças recebidas', () => {
     expect(next.legacyLinks.length).toBe(600);
     expect(next.peiRecords).toEqual({});
   });
+});
+
+test('importação: a auditoria do arquivo fica no arquivo e a importação ganha a própria entrada', () => {
+  const dataset = { ...emptyDataset(), students: [{ id: 's1' }] as unknown as HubDataset['students'],
+    auditLogs: [{ id: 'old', actorUid: 'outra-pessoa', actorName: 'Outra', actorRole: 'coordenacao', action: 'X', targetType: 't', targetId: 'i', details: '', timestamp: '2026-12-01 10:00' }] } as HubDataset;
+  const state = importState({ dataset, entries: [] }, { uid: 'uid-ana', name: 'Ana' }, '2026-12-20 10:00');
+  expect(state.dataset.auditLogs).toHaveLength(1);
+  expect(state.dataset.auditLogs[0]).toMatchObject({ actorUid: 'uid-ana', action: 'IMPORTACAO_BASE', timestamp: '2026-12-20 10:00' });
+  expect(state.dataset.auditLogs[0].details).toContain('1 entradas de auditoria anteriores');
+  expect(state.dataset.students).toBe(dataset.students);
+  expect(dataset.auditLogs).toHaveLength(1);
 });

@@ -1,7 +1,7 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { Download, Trash2 } from 'lucide-react';
 import type { Student, ClassCode } from '../types/pedagogical';
-import { blankStudent, CLASS_CODES, studentToInput, validateStudentRows, type StudentInput, type StudentRow } from '../lib/studentRegistration';
+import { blankStudent, CLASS_CODES, mergeStudentEdit, studentToInput, validateStudentRows, type StudentInput, type StudentRow } from '../lib/studentRegistration';
 import { readStudentSpreadsheet } from '../lib/studentSpreadsheet';
 import { getTodayIso } from '../lib/schoolDate';
 import { classLabel } from '../lib/text';
@@ -201,7 +201,8 @@ type EditProps = {
   student: Student; students: Student[]; mode: RegistrationMode;
   /** Present only when the student has no history and can be removed. */
   onDelete?: () => void;
-  onSave: (input: StudentInput) => string | null;
+  /** Gets what the form had when it opened, so only the fields the person changed are saved. */
+  onSave: (input: StudentInput, opened: StudentInput) => string | null;
   onCancel: () => void;
 };
 
@@ -209,7 +210,16 @@ export function StudentEditForm({ student, students, mode, onDelete, onSave, onC
   const uid = useId();
   const id = (key: string) => `${uid}-${key}`;
   const [draft, setDraft] = useState<StudentInput>(() => studentToInput(student));
+  const [opened, setOpened] = useState<StudentInput>(() => studentToInput(student));
+  const [updatedMeanwhile, setUpdatedMeanwhile] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
+  // Someone else saved this student while the form was open: show their values in the fields this person left alone.
+  const latest = studentToInput(student);
+  if (JSON.stringify(latest) !== JSON.stringify(opened)) {
+    setDraft(mergeStudentEdit(student, opened, draft));
+    setOpened(latest);
+    setUpdatedMeanwhile(true);
+  }
   const formRef = useRef<HTMLFormElement>(null);
   const change = (key: FieldKey, value: string) => {
     setDraft(prev => nextDraft(prev, key, value));
@@ -219,13 +229,14 @@ export function StudentEditForm({ student, students, mode, onDelete, onSave, onC
     event.preventDefault();
     const problems = validateStudentRows([{ line: 1, input: draft }], students.filter(s => s.id !== student.id), 'manual')[0].errors;
     if (problems.length) { setErrors(errorsByField(problems)); focusFirstInvalid(formRef.current); return; }
-    const failure = onSave(draft);
+    const failure = onSave(draft, opened);
     if (failure) setErrors({ other: failure });
   };
   const moving = draft.classCode !== student.classCode && CLASS_CODES.includes(draft.classCode as ClassCode);
 
   return <form ref={formRef} className="record-form" noValidate onSubmit={submit} aria-label="Editar cadastro">
     <p className="notice">{registrationNotice(mode)}</p>
+    {updatedMeanwhile && <p className="notice" role="status" data-testid="edit-updated-meanwhile">Outra pessoa da coordenação salvou este cadastro enquanto ele estava aberto. Os campos que você não mexeu já mostram a versão nova; ao salvar, só o que você mudou é gravado.</p>}
     <StudentFields draft={draft} errors={errors} onChange={change} id={id}
       statusHint="Transferidos saem das listas de acompanhamento; o histórico continua guardado."
       extrasOpen={Boolean(student.areasOfInterest.length || student.clubs.length || student.olympiads.length)} />

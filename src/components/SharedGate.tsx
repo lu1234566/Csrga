@@ -2,9 +2,10 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { CloudUpload, LockKeyhole, LogIn, LogOut } from 'lucide-react';
 import { auth, db, readOwnAccess, signInWithGoogle, signOutGoogle, watchOwnAccess } from '../lib/firebase';
-import { readPrivateBase } from '../lib/privateImport';
+import { readPrivateBackup } from '../lib/privateImport';
 import { describeFirestoreError, SharedSync, type SyncStatus } from '../lib/sharedSync';
-import type { SharedState } from '../lib/sharedStore';
+import { importState, type SharedState } from '../lib/sharedStore';
+import { nowFormatted } from '../lib/schoolDate';
 
 export type SharedSession = { user: User; sync: SharedSync; initial: SharedState; status: SyncStatus; signOut: () => void };
 type Phase = 'checking' | 'signedOut' | 'signingIn' | 'loading' | 'noAccess' | 'empty' | 'importing' | 'open' | 'error';
@@ -83,8 +84,9 @@ export function SharedGate({ children }: { children: (session: SharedSession) =>
     if (!file || !sync) { setMessage('Escolha o arquivo da base (JSON do Mentoria360).'); return; }
     setMessage(''); setPhase('importing'); setProgress('Conferindo o arquivo…');
     try {
-      const dataset = await readPrivateBase(file);
-      const state: SharedState = { dataset, entries: [] };
+      const who = auth?.currentUser;
+      if (!who) throw new Error('A sessão do Google expirou. Saia e entre de novo.');
+      const state: SharedState = importState(await readPrivateBackup(file), { uid: who.uid, name: who.displayName || who.email || 'Coordenação' }, nowFormatted());
       await sync.importAll(state, (done, total) => setProgress(`Enviando para a base: ${done} de ${total} itens…`));
       setInitial(state); setPhase('open');
     } catch (error) {

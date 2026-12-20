@@ -1,5 +1,7 @@
 # Convite online cifrado — 15/12/2026
 
+> **Retirado em 20/12/2026.** A coordenação passou a usar a [base compartilhada](BASE_COMPARTILHADA.md). O arquivo `privado.cipher` foi apagado do projeto de armazenamento e o site não o redireciona mais; links de convite antigos não abrem nada. O texto abaixo fica como registro de como funcionava.
+
 ## Objetivo
 Apresentar o conteúdo real à coordenação em seus dispositivos, sem conta individual. O endereço base da produção abre uma tela restrita; o convite completo possui um fragmento `#acesso=...` contendo uma chave aleatória de 256 bits. Não adicione a chave ao Git, código, variável de ambiente, URL de consulta, logs ou ferramentas de monitoramento. Compartilhe somente com pessoas autorizadas, pelo canal institucional permitido.
 

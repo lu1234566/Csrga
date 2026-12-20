@@ -41,3 +41,14 @@ test('o cofre aceita a equipe válida e recusa pessoa com turma inexistente', ()
   expect(() => validateTeam([{ id: 'p1', name: 'X', focus: 'M', classCodes: ['9ZZZ'], active: true }])).toThrow('Pessoa da equipe inválida.');
   expect(() => validateTeam([{ id: 'p1', name: 'X', focus: 'M', classCodes: [], active: true }, { id: 'p1', name: 'Y', focus: 'M', classCodes: [], active: true }])).toThrow();
 });
+
+test('base compartilhada: conta pessoal não é liberada pelo app, só mantida', () => {
+  const base = { name: 'Pessoa Nova', focus: 'Mentoria', classCodes: [] };
+  expect(validateMember({ ...base, email: 'nova@gmail.com' }, [], undefined, 'gmail.com').email).toContain('console do Firebase');
+  expect(validateMember({ ...base, email: 'nova@escola.edu.br' }, [], undefined, 'escola.edu.br')).toEqual({});
+  // Quem já está na equipe com conta pessoal pode ter o nome corrigido.
+  const team = [memberFromDraft({ ...base, email: 'antiga@gmail.com' }, 'p1')];
+  expect(validateMember({ ...base, name: 'Pessoa Antiga', email: 'antiga@gmail.com' }, team, 'p1', 'gmail.com')).toEqual({});
+  // Fora da base compartilhada (sem domínio), o e-mail não libera acesso e não é barrado.
+  expect(validateMember({ ...base, email: 'nova@gmail.com' }, [])).toEqual({});
+});

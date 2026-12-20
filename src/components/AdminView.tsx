@@ -1,5 +1,5 @@
 import { useId, useState, type FormEvent } from 'react';
-import { Lock, LockOpen, Save, ShieldCheck, Trash2 } from 'lucide-react';
+import { Download, Lock, LockOpen, Save, ShieldCheck, Trash2 } from 'lucide-react';
 import type { HubDataset, StaffRole, Student, TeamMember } from '../types/pedagogical';
 import type { DocCheckInput } from '../lib/reconciliation';
 import { canViewAuditLogs, ROLE_LABELS } from '../lib/pedagogicalLogic';
@@ -35,6 +35,8 @@ type Props = {
   /** Base compartilhada: conta Google em uso e estado da gravação. */
   myEmail?: string;
   shared?: { pending: number; error: string; savedAt: number | null };
+  /** Base compartilhada: baixa uma cópia de segurança reimportável. */
+  onBackup?: () => void;
 };
 
 const RBAC: { role: StaffRole; canSee: string; canEdit: string }[] = [
@@ -44,7 +46,7 @@ const RBAC: { role: StaffRole; canSee: string; canEdit: string }[] = [
   { role: 'apoio_eventos', canSee: 'Somente a lista de restrições alimentares e alergias.', canEdit: 'Nada: somente leitura.' },
 ];
 
-export function AdminView({ tab, onTab, dataMode, dataset, role, entries, vault, roleLocked, onAddStudents, onEditStudent, onOpenStudent, onCheck, onChangeRole, team, meId, onSaveTeam, onChooseMe, myEmail, shared }: Props) {
+export function AdminView({ tab, onTab, dataMode, dataset, role, entries, vault, roleLocked, onAddStudents, onEditStudent, onOpenStudent, onCheck, onChangeRole, team, meId, onSaveTeam, onChooseMe, myEmail, shared, onBackup }: Props) {
   const current: AdminTab = tab;
   return <section className="page" aria-labelledby="admin-title">
     <header className="page-head">
@@ -65,14 +67,14 @@ export function AdminView({ tab, onTab, dataMode, dataset, role, entries, vault,
     <div id="admin-panel" role="tabpanel" aria-labelledby={'admin-tab-' + current} className="stack">
       {current === 'students' && <StudentDirectory students={dataset.students} onAdd={onAddStudents} onEdit={onEditStudent} onOpen={onOpenStudent} />}
       {current === 'team' && <TeamPanel team={team} meId={meId} mode={dataMode} myEmail={myEmail} onSave={onSaveTeam} onChooseMe={onChooseMe} />}
-      {current === 'data' && <VaultPanel mode={dataMode} vault={vault} studentCount={dataset.students.length} shared={shared} />}
+      {current === 'data' && <VaultPanel mode={dataMode} vault={vault} studentCount={dataset.students.length} shared={shared} onBackup={onBackup} />}
       {current === 'review' && <ImportReconciliation dataset={dataset} entries={entries} onCheck={onCheck} />}
       {current === 'access' && <AccessPanel dataset={dataset} role={role} roleLocked={roleLocked} onChangeRole={onChangeRole} />}
     </div>
   </section>;
 }
 
-function VaultPanel({ mode, vault, studentCount, shared }: { mode: DataMode; vault: VaultControls; studentCount: number; shared?: Props['shared'] }) {
+function VaultPanel({ mode, vault, studentCount, shared, onBackup }: { mode: DataMode; vault: VaultControls; studentCount: number; shared?: Props['shared']; onBackup?: () => void }) {
   const uid = useId();
   const [file, setFile] = useState<File | null>(null);
   const [password, setPassword] = useState('');
@@ -94,7 +96,14 @@ function VaultPanel({ mode, vault, studentCount, shared }: { mode: DataMode; vau
   if (mode === 'institutional') return <section className="card" aria-labelledby="shared-title"><div className="card-head"><div><h2 id="shared-title">Base compartilhada da coordenação</h2>
     <p>{studentCount} estudantes. Cada alteração é salva no banco da escola logo em seguida e aparece para toda a coordenação, sem botão de salvar. Só entram as contas Google com e-mail cadastrado na Equipe.</p></div></div>
     {shared?.error ? <p role="alert" className="notice notice-danger">{shared.error}</p> : shared?.pending ? <p role="status" className="notice">Salvando alterações…</p> : <p className="notice notice-ok">Tudo salvo na base compartilhada.</p>}
-    <p className="item-meta"><ShieldCheck size={14} aria-hidden="true" className="inline-flex" /> Se duas pessoas alterarem o mesmo item ao mesmo tempo, vale a última gravação. Para retirar o acesso de alguém, desative a pessoa na Equipe.</p></section>;
+    <p className="item-meta"><ShieldCheck size={14} aria-hidden="true" className="inline-flex" /> Se duas pessoas alterarem o mesmo item ao mesmo tempo, vale a última gravação. Para retirar o acesso de alguém, desative a pessoa na Equipe.</p>
+    {onBackup && <div className="form-fieldset stack" aria-labelledby="backup-title">
+      <h3 id="backup-title" className="section-title">Cópia de segurança</h3>
+      <p>O plano gratuito do Firebase não faz backup. Baixe uma cópia toda semana e guarde em local autorizado pela escola: o arquivo tem todos os dados, sem senha. Se a base for perdida, a cópia pode ser importada de novo numa base vazia, com os registros detalhados. A auditoria leva só as últimas 200 entradas.</p>
+      <div className="form-actions"><button type="button" className="btn btn-secondary" disabled={Boolean(shared?.pending)} onClick={onBackup}>
+        <Download size={16} aria-hidden="true" /> Baixar cópia de segurança</button></div>
+      {Boolean(shared?.pending) && <p className="field-hint">Aguarde terminar de salvar para baixar a cópia.</p>}
+    </div>}</section>;
   if (mode === 'presentation') return <section className="card"><div className="card-head"><div><h2>Modo apresentação</h2>
     <p>Somente dados fictícios. O cofre local fica indisponível para não misturar a demonstração com dados reais.</p></div></div></section>;
   if (mode === 'invite') return <section className="card"><div className="card-head"><div><h2>Base real por convite</h2>

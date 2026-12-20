@@ -55,6 +55,17 @@ export function studentToInput(s:Student):StudentInput{
   return {name:s.fullName,ra:s.raCode,email:s.institutionalEmail,classCode:s.classCode,year:String(s.academicYear),stage:s.programStage,status:s.status,
     interests:s.areasOfInterest.join(' | '),clubs:s.clubs.join(' | '),olympiads:s.olympiads.join(' | ')};
 }
+/**
+ * The values to save from an edit form: the student as it is now, plus only the fields the person changed since
+ * the form was opened. Without this, saving a form opened earlier would undo what another coordinator changed in
+ * the meantime. Class and stage go together, because the form sets the stage from the class.
+ */
+export function mergeStudentEdit(current:Student,opened:StudentInput,draft:StudentInput):StudentInput{
+  const merged=studentToInput(current);
+  for(const key of Object.keys(draft) as (keyof StudentInput)[])if(draft[key]!==opened[key])merged[key]=draft[key];
+  if(draft.classCode!==opened.classCode||draft.stage!==opened.stage){merged.classCode=draft.classCode;merged.stage=draft.stage;}
+  return merged;
+}
 const FIELD_LABELS:[keyof Student,string][]=[['fullName','nome'],['raCode','RA'],['institutionalEmail','e-mail'],['classCode','turma'],['academicYear','ano letivo'],
   ['programStage','etapa'],['status','situação'],['areasOfInterest','interesses'],['clubs','clubs'],['olympiads','olimpíadas']];
 /** Names of the registration fields that differ between two versions of a student. */

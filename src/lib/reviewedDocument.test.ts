@@ -31,6 +31,10 @@ test('only matched, readable pedagogical documents can be summarized, and the su
     actionItems:'',followUpDate:'',followUpStatus:'resolvido',reviewedSourceLinkId:'meeting'});
   dataset.sourceRows=[{studentId:student.id,sheet:'Demo',row:2,fields:[
     {label:'Extended Essay',cell:'I2',value:'Tema fictício',link:''},
+    {label:'E E',cell:'J2',value:'Artes visuais',link:''},
+    {label:' Personal  Project ',cell:'L2',value:'Horta da escola',link:''},
+    {label:'Projetos',cell:'M2',value:'-',link:''},
+    {label:'CAS',cell:'N2',value:'Documento CAS',link:'https://docs.google.com/document/d/sintetico-cas/edit'},
     {label:'Saúde',cell:'K2',value:'NÃO EXPOR',link:''},
   ]},{studentId:other.id,sheet:'Demo',row:3,fields:[{label:'Extended Essay',cell:'I3',value:'OUTRO ESTUDANTE',link:''}]}];
   const args={dataset,student,role:'coordenacao' as const,period:{from:'',to:''}};
@@ -38,9 +42,16 @@ test('only matched, readable pedagogical documents can be summarized, and the su
   const family=JSON.stringify(buildMeetingReport({...args,audience:'family',approvedFamilyIds:['reviewed']}));
   expect(staff).toContain('Resumo conferido');
   expect(staff).toContain('Tema fictício');
+  // The real spreadsheets write the Extended Essay header as "E E".
+  expect(staff).toContain('Artes visuais');
+  expect(staff).toContain('Extended Essay · planilha de origem');
+  expect(staff).not.toContain('E E · planilha');
+  expect(staff).toContain('Horta da escola');
+  expect(staff).not.toContain('Documento CAS');
   for(const text of ['TRANSCRIÇÃO NÃO REVISADA','NÃO EXPOR','OUTRO ESTUDANTE']) expect(staff).not.toContain(text);
   expect(family).not.toContain('Resumo conferido');
   expect(family).not.toContain('Tema fictício');
+  expect(family).not.toContain('Artes visuais');
   // An imported or altered visibility flag must not make a source summary family-shareable.
   dataset.timelineRecords.find(r=>r.id==='reviewed')!.visibilityLevel='geral';
   expect(JSON.stringify(buildMeetingReport({...args,audience:'family',approvedFamilyIds:['reviewed']}))).not.toContain('Resumo conferido');

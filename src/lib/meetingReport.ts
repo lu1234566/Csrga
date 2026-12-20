@@ -72,13 +72,16 @@ export function buildMeetingReport({dataset,student,role,audience,period,approve
   const projects=dataset.milestones.filter(m=>m.studentId===student.id);
   const supports=dataset.supportPlans.filter(s=>s.studentId===student.id);
   // Only explicit project columns from this student's assigned rows. Do not infer status or dates.
-  const projectLabels = new Set(['extended essay','ee','monografia','personal project','projeto pessoal','cas','projeto','projetos','projeto academico']);
+  // Headers are compared without accents, case or spaces: the spreadsheets write Extended Essay as "E E".
+  const projectLabels = new Set(['extendedessay','ee','monografia','personalproject','projetopessoal','cas','projeto','projetos','projetoacademico']);
+  const projectNames: Record<string,string> = {ee:'Extended Essay',extendedessay:'Extended Essay',personalproject:'Personal Project',cas:'CAS'};
+  const headerKey = (label:string) => label.normalize('NFD').replace(/\p{Diacritic}/gu,'').replace(/\s+/g,'').toLowerCase();
   const sourceProjects = audience==='staff' && dataset.sourceMode==='local'
     ? [...new Map((dataset.sourceRows??[]).filter(row=>row.studentId===student.id)
       .flatMap(row=>row.fields)
-      .filter(field=>projectLabels.has(field.label.trim().normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase())
+      .filter(field=>projectLabels.has(headerKey(field.label))
         && !field.link && field.value.trim() && !/^(?:[-–—]+|n\/?a|não informado)$/i.test(field.value.trim()))
-      .map(field=>[field.label.trim()+'\n'+field.value.trim(),{label:field.label.trim()+' · planilha de origem',
+      .map(field=>[headerKey(field.label)+'\n'+field.value.trim(),{label:(projectNames[headerKey(field.label)]??field.label.trim())+' · planilha de origem',
         detail:field.value.trim()+'\nNão convertido em projeto ativo; situação e prazos não confirmados.'}])).values()]
     : [];
   const author = (r: TimelineRecord) => staff
