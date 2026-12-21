@@ -3,11 +3,13 @@
  * da coordenação alteram e grava, logo depois de cada alteração, só os documentos que mudaram.
  * Em caso de edição simultânea do mesmo documento, vale a última gravação que chegar ao banco.
  */
-import { collection, deleteField, doc, getDocFromServer, limit, onSnapshot, orderBy, query, writeBatch, type DocumentChange, type Firestore, type Unsubscribe } from 'firebase/firestore';
+import { collection, deleteField, doc, getDocFromServer, limit, onSnapshot, orderBy, query, runTransaction, writeBatch, type DocumentChange, type Firestore, type Unsubscribe } from 'firebase/firestore';
 import {
-  AUDIT_COLLECTION, AUDIT_WINDOW, LISTENED_COLLECTIONS, META_PATH, PACK_COLLECTION, canonical, changedFields, chronological, collectionOf, fromDocs, packItems,
+  AUDIT_COLLECTION, AUDIT_WINDOW, LISTENED_COLLECTIONS, META_PATH, PACK_COLLECTION, canonical, changedFields, chronological, collectionOf, encodeId, fromDocs, packItems,
   planPush, stripMeta, toDocs, type ApplyContext, type DocData, type PushPlan, type RemoteChange, type SharedState,
 } from './sharedStore';
+import type { HistoricalItem } from './historicalReview';
+import type { AuditLog } from '../types/pedagogical';
 
 export type SyncStatus = { pending: number; error: string; savedAt: number | null };
 type Handlers = { onStatus: (status: SyncStatus) => void; onFatal: (message: string) => void };
@@ -93,6 +95,34 @@ export class SharedSync {
     if (!this.loaded || this.stopped) return;
     const docs = toDocs(state);
     void this.commit(planPush(docs, this.seen, this.server), docs).catch(() => undefined);
+  }
+
+  /** A revisão é uma criação condicional, não um upsert. Duas pessoas não podem
+   * confirmar a mesma origem em paralelo e substituir o trabalho uma da outra.
+   * Não há alteração otimista: o listener normal distribui somente a gravação confirmada. */
+  async createReviewedHistory(item: HistoricalItem, audit: AuditLog): Promise<void> {
+    if (!this.loaded || this.stopped) throw new Error('Base compartilhada indisponível.');
+    const recordRef=doc(this.db,item.kind==='document'?'timeline_records':'academic_milestones',encodeId(item.record.id));
+    const studentRef=doc(this.db,'students',encodeId(item.record.studentId));
+    const auditRef=doc(this.db,AUDIT_COLLECTION,encodeId(audit.id));
+    const at=this.nextAt(), auditAt=this.nextAt();
+    this.setStatus({pending:this.status.pending+1,error:''});
+    try {
+      await runTransaction(this.db,async tx=>{
+        const existing=await tx.get(recordRef);
+        const student=await tx.get(studentRef);
+        if(existing.exists())throw new Error('Esta origem já foi registrada por outra pessoa.');
+        if(!student.exists())throw new Error('Estudante não localizado na base compartilhada.');
+        tx.set(recordRef,{...item.record,_at:at,_by:this.uid});
+        tx.set(auditRef,{...audit,_at:auditAt,_by:this.uid});
+      });
+      this.setStatus({pending:this.status.pending-1,savedAt:Date.now()});
+    } catch(error) {
+      const message=(error instanceof Error&&(/^(Esta origem|Estudante não localizado)/.test(error.message)))
+        ?error.message:describeFirestoreError(error);
+      this.setStatus({pending:this.status.pending-1,error:message});
+      throw new Error(message);
+    }
   }
 
   /** Primeira carga da base: grava tudo e, por último, o marcador de base pronta. */

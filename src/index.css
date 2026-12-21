@@ -347,7 +347,7 @@
   .plain-table th { font-weight:700; background:#f6f8fb; }
 
   /* Quadro de projetos */
-  .board { display:grid; grid-template-columns:repeat(5,minmax(14rem,1fr)); gap:.75rem; overflow-x:auto; padding-bottom:.5rem; }
+  .board { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(14rem,1fr); gap:.75rem; overflow-x:auto; padding-bottom:.5rem; }
   .board-col { display:flex; flex-direction:column; min-width:0; background:#f6f8fb; border:1px solid var(--line); border-top:3px solid #94a3b8; border-radius:.75rem; }
   .board-col[data-tone=warn] { border-top-color:#d97706; }
   .board-col[data-tone=info] { border-top-color:var(--info); }
@@ -562,8 +562,8 @@
   .reconciliation-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 
-.doc-review-form { display: grid; gap: .65rem; padding-top: .75rem; }
-.doc-review-form label { display: grid; gap: .3rem; }
-.doc-review-form label:has(input[type="checkbox"]) { display: flex; align-items: flex-start; }
-.doc-review-form textarea { width: 100%; resize: vertical; }
-.doc-review-form button { justify-self: start; }
+/* Arquivo de backup pode ter um nome comprido; não amplia o formulário no celular. */
+.backup-panel, .backup-panel .record-form, .backup-panel .field { min-width:0; max-width:100%; }
+.backup-panel input { width:100%; min-width:0; max-width:100%; }
+.backup-panel .notice, .backup-panel .item-meta { overflow-wrap:anywhere; }
+.backup-panel button { white-space:normal; }

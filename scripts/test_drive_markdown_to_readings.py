@@ -17,9 +17,6 @@ class DriveMarkdownTest(unittest.TestCase):
         raw = r"Ok \\\[10:00\\\] fim\\\! \*\*Forte:\*\* sim &#10;  - item  \<https://exemplo.org/a\> A\_\_\_\_B"
         self.assertEqual(clean(raw), "Ok [10:00] fim! Forte: sim\n- item https://exemplo.org/a A B")
 
-    def test_html_breaks_do_not_glue_words(self):
-        self.assertEqual(clean("Primeiro&lt;br /&gt;Segundo&#13;&#10;Terceiro"), "Primeiro\nSegundo\nTerceiro")
-
     def test_empty_template_has_no_paragraphs(self):
         content = "\n".join(["|  |  |  |", "| :-: | :-: | :-: |", HEAD_MENTOR, "|   |   |   |", "|   |   |   |"])
         row = convert({"id": "x", "status": "read", "title": " PESSOA FICTICIA  - CONVERSAS COM MENTOR", "content": content})

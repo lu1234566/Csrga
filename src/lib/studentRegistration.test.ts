@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { addStudentRows, blankStudent, mergeStudentEdit, parseCsv, removeStudent, rowsFromGrid, STUDENT_HEADERS, studentChanges, studentHasHistory, studentToInput, updateStudent, validateStudentRows } from './studentRegistration';
+import { addStudentRows, blankStudent, parseCsv, removeStudent, rowsFromGrid, STUDENT_HEADERS, studentChanges, studentHasHistory, studentToInput, updateStudent, validateStudentRows } from './studentRegistration';
 import type { AcademicMilestone, TimelineRecord } from '../types/pedagogical';
 import { syntheticPrivateBase } from './syntheticPrivateFixture';
 import { validatePrivateDataset } from './privateImport';
@@ -67,21 +67,6 @@ test('editing keeps the rest of the student, checks duplicates against others on
  expect(()=>updateStudent(withHistory,'missing',unchanged,'coordenacao')).toThrow();
  const two=addStudentRows(withHistory,[{line:1,input}],'manual','coordenacao');
  expect(()=>updateStudent(two,id,{...unchanged,ra:input.ra},'coordenacao')).toThrow('RA já cadastrado');
-});
-
-test('saving an edit form opened earlier keeps what another person changed meanwhile',()=>{
- const base=syntheticPrivateBase();
- const opened=studentToInput(base.students[0]);
- // Bia moved the student to 1MIN1 after Ana opened the form; Ana only fixed the name.
- const byBia=updateStudent(base,'synthetic',{...opened,classCode:'1MIN1',stage:'MYP'},'coordenacao').students[0];
- const ana={...opened,name:'Nome Corrigido pela Ana'};
- const merged=mergeStudentEdit(byBia,opened,ana);
- expect([merged.name,merged.classCode,merged.stage]).toEqual(['Nome Corrigido pela Ana','1MIN1','MYP']);
- // Class and stage travel together: Ana's own class change wins whole, never half of each.
- const moved=mergeStudentEdit(byBia,opened,{...opened,classCode:'2MIN1',stage:'DP'});
- expect([moved.classCode,moved.stage,moved.name]).toEqual(['2MIN1','DP',byBia.fullName]);
- // Nothing changed in the form: nothing to save, and Bia's version stays.
- expect(mergeStudentEdit(byBia,opened,opened)).toEqual(studentToInput(byBia));
 });
 
 test('only a registration without any history can be removed',()=>{

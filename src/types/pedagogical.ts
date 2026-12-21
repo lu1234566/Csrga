@@ -4,8 +4,9 @@ export type StudentStatus = 'ativo' | 'transferido';
 
 export type StaffRole = 'coordenacao' | 'mentor' | 'professor' | 'apoio_eventos';
 
-export type MilestoneType = 'personal_project' | 'cas' | 'extended_essay';
+export type MilestoneType = 'personal_project' | 'cas' | 'extended_essay' | 'general_project';
 export type MilestoneStatus =
+  | 'nao_informado'
   | 'nao_iniciado'
   | 'tema_definido'
   | 'em_andamento'
@@ -75,6 +76,8 @@ export interface AcademicMilestone {
   stageStatus: MilestoneStatus;
   nextDeadline: string;
   notes: string;
+  /** Planilha de origem, após conferência explícita pela coordenação. */
+  historicalSource?: { kind:'spreadsheet'; sheet:string; cell:string; reviewedAt:string };
 }
 
 export interface SupportPlan {
@@ -110,8 +113,9 @@ export interface TimelineRecord {
   followUpStatus: FollowUpStatus;
   followUpOwner?: string;
   councilDecision?: { term:string; subject:string };
-  reviewedSourceLinkId?: string;
   visibilityLevel: VisibilityLevel;
+  /** A data do relato pode estar ausente quando a origem não permite confirmá-la. */
+  historicalSource?: { kind:'document'; linkId:string; documentId:string; reviewedAt:string };
 }
 
 export interface HealthCareAlert {

@@ -9,13 +9,13 @@ import {
 import { canReadSnapshot, documentSnapshot, snapshotStatus } from '../lib/documentSnapshots';
 import { CONTACT_LABELS, dueText, shortDate, type StudentCoverage } from '../lib/coverage';
 import { classLabel, initials } from '../lib/text';
-import { isReviewedDate, reviewableDocument } from '../lib/reviewedDocument';
-import { formatSchoolDate } from '../lib/schoolDate';
 import { ContactCell, Tabs } from './ui';
 import { RecordForm } from './RecordForm';
 import { WorkspaceV2, type WorkspaceEntry } from './WorkspaceV2';
+import { HistoricalReviewPanel } from './HistoricalReviewPanel';
+import { candidatePending, historicalCandidates, type HistoryDraft } from '../lib/historicalReview';
 
-type Tab = 'timeline' | 'academic' | 'supports' | 'legacy' | 'source' | 'records';
+type Tab = 'timeline' | 'academic' | 'supports' | 'legacy' | 'source' | 'records' | 'history';
 interface Props {
   student: Student;
   dataset: HubDataset;
@@ -32,6 +32,7 @@ interface Props {
   onBack: () => void;
   onNavigate: (student: Student) => void;
   onCreateTimelineRecord: (record: Omit<TimelineRecord, 'id'>) => void;
+  onReviewHistory: (candidateId:string,draft:HistoryDraft)=>Promise<string|null>;
   onResolveFollowUp: (recordId: string) => void;
   onUpdateMilestoneStatus: (milestoneId: string, status: MilestoneStatus) => void;
   onUpdateSupportStatus: (planId: string, status: SupportStatus) => void;
@@ -62,6 +63,8 @@ export function StudentPage(props: Props) {
   const [peiBusy, setPeiBusy] = useState(false);
 
   const milestones = dataset.milestones.filter(m => m.studentId === student.id);
+  const historyCandidates = useMemo(() => activeRole==='coordenacao'&&local
+    ? historicalCandidates(dataset).filter(c=>c.student.id===student.id&&candidatePending(c)) : [],[dataset,student.id,activeRole,local]);
   const supports = dataset.supportPlans.filter(p => p.studentId === student.id);
   const pei = institutionalPei ?? dataset.peiRecords[student.id];
   const links = dataset.legacyLinks.filter(l => l.studentId === student.id);
@@ -141,11 +144,13 @@ export function StudentPage(props: Props) {
       { id: 'academic', label: 'Projetos e conselho' },
       { id: 'supports', label: `Apoios e cuidado (${supports.length})` },
       { id: 'legacy', label: `Documentos (${links.length})` },
+      { id: 'history', label: `Revisão histórica (${historyCandidates.length})`, hidden: !local||activeRole!=='coordenacao' },
       { id: 'source', label: 'Planilha de origem', hidden: !local },
       { id: 'records', label: 'Registros detalhados', hidden: !props.workspace },
     ]} />
 
     <div id="student-panel" role="tabpanel" aria-labelledby={'student-tab-' + tab} className="stack">
+      {tab === 'history' && local && activeRole==='coordenacao' && <HistoricalReviewPanel dataset={dataset} studentId={student.id} today={today} onSave={props.onReviewHistory}/>}
       {tab === 'source' && local && <section className="card">
         <div className="card-head"><div><h2>Registros originais da planilha</h2><p>Valores preservados como estavam, sem inferir datas, presença ou diagnóstico. Campo vazio significa não informado.</p></div></div>
         {!sourceRows.length && <p className="muted-block">Nenhuma linha de planilha associada a este estudante.</p>}
@@ -178,10 +183,11 @@ export function StudentPage(props: Props) {
             const canResolve = activeRole !== 'professor' && (!rec.councilDecision || activeRole === 'coordenacao');
             return <li key={rec.id} className="timeline-item">
               <div className="timeline-head">
-                <p><strong>{TIMELINE_CATEGORY_LABELS[rec.category]}</strong> · <time dateTime={rec.occurredAt.slice(0, 10)}>{shortDate(rec.occurredAt, today)}</time> · {rec.authorName}</p>
+                <p><strong>{TIMELINE_CATEGORY_LABELS[rec.category]}</strong> · <time dateTime={rec.occurredAt.slice(0, 10)||undefined}>{shortDate(rec.occurredAt, today)}</time> · {rec.authorName}</p>
                 <span className={'item-meta' + (rec.visibilityLevel === 'restrito_coordenacao' ? ' text-danger' : '')}>{VISIBILITY_LABELS[rec.visibilityLevel]}</span>
               </div>
               <p className="timeline-text">{rec.summary}</p>
+              {rec.historicalSource&&<p className="item-meta">Origem histórica conferida em {shortDate(rec.historicalSource.reviewedAt,today)} · transcrição preservada em Documentos.</p>}
               {rec.actionItems?.trim() && <div className="timeline-next">
                 <p><strong>Próximo passo:</strong> {rec.actionItems}{rec.followUpOwner ? ` · ${rec.followUpOwner}` : ''}
                   {rec.followUpDate && <span className={'due ' + (overdue ? 'due-late' : '')}> · {overdue ? 'Venceu ' + shortDate(rec.followUpDate, today) : 'Até ' + shortDate(rec.followUpDate, today)}</span>}</p>
@@ -190,14 +196,19 @@ export function StudentPage(props: Props) {
               </div>}
             </li>;
           })}
-          {!timeline.length && <li className="muted-block">{visible.length ? 'Nenhum registro deste tipo.' : 'Nenhum registro ainda. Use Registrar para anotar a primeira conversa.'}</li>}
+          {!timeline.length && <li className="muted-block">{visible.length ? 'Nenhum registro deste tipo.' : historyCandidates.some(c=>c.kind==='document')?'Há relatos na origem aguardando conferência. Abra Revisão histórica para registrar o histórico.':'Nenhum registro ainda. Use Registrar para anotar a primeira conversa.'}</li>}
         </ol>
       </>}
 
       {tab === 'academic' && <>
         <section className="card">
           <div className="card-head"><div><h2>Projetos obrigatórios</h2><p>{student.programStage === 'MYP' ? 'MYP · Personal Project' : 'DP · CAS e Extended Essay'}</p></div></div>
-          {!milestones.length && <p className="muted-block">Nenhum projeto registrado. Use Registros detalhados para cadastrar.</p>}
+          {!milestones.length && !historyCandidates.some(c=>c.kind==='project') && <p className="muted-block">Nenhum projeto registrado. Use Registros detalhados para cadastrar.</p>}
+          {historyCandidates.some(c=>c.kind==='project')&&<div className="source-block stack">
+            <p className="item-meta">Projetos da planilha · etapa não informada, aguardando conferência</p>
+            {historyCandidates.flatMap(c=>c.kind==='project'?[<p className="item-text" key={c.id}><strong>{MILESTONE_TYPE_LABELS[c.type]}</strong> · {c.value}</p>]:[])}
+            <button className="btn btn-ghost btn-sm" type="button" onClick={()=>setTab('history')}>Conferir projetos da origem</button>
+          </div>}
           <ul className="item-list">{milestones.map((ms: AcademicMilestone) => <li key={ms.id} className="milestone">
             <div className="min-w-0">
               <p className="item-meta">{MILESTONE_TYPE_LABELS[ms.type]}{ms.subjectArea ? ' · ' + ms.subjectArea : ''}</p>
@@ -252,13 +263,10 @@ export function StudentPage(props: Props) {
         <ul className="item-list">{links.map(link => {
           const snapshot = documentSnapshot(dataset, link);
           const canRead = canReadSnapshot(activeRole, dataset, window.location.hostname);
-          const summaries = dataset.timelineRecords.filter(r => r.reviewedSourceLinkId === link.id && r.studentId === student.id)
-            .map(r => r.occurredAt.slice(0, 10)).sort();
           return <li key={link.id} className="doc-item">
             <div className="doc-row">
               <div className="min-w-0"><p className="item-text"><strong>{link.title}</strong></p>
-                <p className="item-meta">{link.category} · {local ? snapshotStatus(snapshot) : `Migrado em ${shortDate(link.migratedAt, today)}`}
-                  {summaries.length > 0 && ` · ${summaries.length} ${summaries.length === 1 ? 'resumo registrado' : 'resumos registrados'}`}</p></div>
+                <p className="item-meta">{link.category} · {local ? snapshotStatus(snapshot) : `Migrado em ${shortDate(link.migratedAt, today)}`}</p></div>
               {snapshot?.status !== 'held' && <a className="btn btn-ghost btn-sm" href={link.googleDocUrl} target="_blank" rel="noopener noreferrer">Abrir Doc <ExternalLink size={14} aria-hidden="true" /></a>}
             </div>
             {canRead && snapshot?.status === 'read' && <details className="doc-snapshot">
@@ -266,22 +274,6 @@ export function StudentPage(props: Props) {
               <p className="item-meta">{snapshot.identity === 'row_only' ? 'Identidade precisa de conferência. ' : 'Nome localizado no título. '}Datas citadas: {snapshot.dateMentions.join(' · ') || 'Não identificadas'}.</p>
               <p className="item-meta">Transcrição não revisada; datas citadas não indicam necessariamente a data do relato.</p>
               <div className="doc-text">{snapshot.text || 'Sem texto.'}</div>
-              {reviewableDocument(dataset, activeRole, student.id, link.id) && <ReviewDocumentForm
-                key={link.id} today={today} saveNotice={props.saveNotice}
-                existing={summaries.map(d => formatSchoolDate(d))}
-                onSave={(occurredAt, summary) => {
-                  const origin = reviewableDocument(dataset, activeRole, student.id, link.id);
-                  if (!origin) return;
-                  props.onCreateTimelineRecord({
-                    studentId: student.id, classCode: student.classCode,
-                    authorUid: currentUserUid, authorName: currentUserName,
-                    category: origin.category, occurredAt, summary,
-                    visibilityLevel: 'mentoria', actionItems: '', followUpDate: '',
-                    followUpStatus: 'resolvido', reviewedSourceLinkId: link.id,
-                  });
-                  setTab('timeline');
-                  setCategoryFilter('ALL');
-                }} />}
             </details>}
           </li>;
         })}</ul>
@@ -291,25 +283,4 @@ export function StudentPage(props: Props) {
         students={props.workspace.students} role={activeRole} entries={props.workspace.entries} onChange={props.workspace.onChange} />}
     </div>
   </section>;
-}
-
-
-function ReviewDocumentForm({ today, saveNotice, existing, onSave }: {
-  today: string; saveNotice?: string; existing: string[]; onSave: (date: string, summary: string) => void;
-}) {
-  const [date, setDate] = useState('');
-  const [summary, setSummary] = useState('');
-  const [confirmed, setConfirmed] = useState(false);
-  return <form className="doc-snapshot doc-review-form" aria-label="Revisar documento para a linha do tempo" onSubmit={event => {
-    event.preventDefault();
-    if (confirmed && isReviewedDate(date, today) && summary.trim()) onSave(date, summary.trim());
-  }}>
-    <p className="item-meta">Escreva um resumo pedagógico, sem copiar o documento inteiro nem incluir dados de saúde, PEI ou ocorrências. Este registro pode entrar no relatório interno, mas não na pauta da família.</p>
-    {existing.length > 0 && <p className="item-meta" data-testid="doc-review-existing">Já registrados deste documento: {existing.join(', ')}. Confira antes para não repetir um relato.</p>}
-    <label>Data confirmada do relato <input type="date" required max={today} value={date} onChange={event => setDate(event.target.value)} /></label>
-    <label>Resumo revisado <textarea required maxLength={2500} rows={4} value={summary} onChange={event => setSummary(event.target.value)} /></label>
-    <label><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} /> Conferi a identidade do estudante e a data do relato.</label>
-    <button type="submit" className="btn btn-secondary btn-sm" disabled={!confirmed || !isReviewedDate(date, today) || !summary.trim()}>Registrar resumo interno</button>
-    {saveNotice && <p className="item-meta">{saveNotice}</p>}
-  </form>;
 }

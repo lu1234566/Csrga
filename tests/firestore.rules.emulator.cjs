@@ -24,9 +24,6 @@ before(async () => {
     await setDoc(doc(db, 'staff', 'ana@escola.test'), { email: 'ana@escola.test', name: 'Ana', active: true });
     await setDoc(doc(db, 'staff', 'bia@escola.test'), { email: 'bia@escola.test', name: 'Bia', active: true });
     await setDoc(doc(db, 'staff', 'saiu@escola.test'), { email: 'saiu@escola.test', name: 'Saiu', active: false });
-    // Conta pessoal cadastrada no console (como a primeira pessoa) e uma colega também pessoal.
-    await setDoc(doc(db, 'staff', 'pessoal@gmail.com'), { email: 'pessoal@gmail.com', name: 'Pessoal', active: true });
-    await setDoc(doc(db, 'staff', 'colega@gmail.com'), { email: 'colega@gmail.com', name: 'Colega', active: true });
     await setDoc(doc(db, 'students', 'stu-1'), stamp('seed', student));
     await setDoc(doc(db, 'meta', 'dataset'), stamp('seed', { format: 'mentoria360-shared-v1' }, 0));
     await setDoc(doc(db, 'audit_logs', 'log-1'), stamp('seed', { id: 'log-1', actorUid: 'seed' }));
@@ -39,6 +36,14 @@ test('coordenação lê e lista a base', async () => {
   await assertSucceeds(getDoc(doc(ana(), 'students', 'stu-1')));
   await assertSucceeds(getDocs(collection(ana(), 'students')));
   await assertSucceeds(getDocs(query(collection(ana(), 'audit_logs'), orderBy('_at', 'desc'), limit(200))));
+});
+test('exportação integral só por membros ativos: inclui auditoria, staff e pacotes',async()=>{
+  for(const group of ['students','staff','packs','meta','audit_logs','pei_records']){
+    await assertSucceeds(getDocs(collection(ana(),group)));
+    await assertFails(getDocs(collection(as('uid-x','curioso@escola.test'),group)));
+    await assertFails(getDocs(collection(as('uid-s','saiu@escola.test'),group)));
+    await assertFails(getDocs(collection(environment.unauthenticatedContext().firestore(),group)));
+  }
 });
 test('coordenação grava e apaga estudante com carimbo de autoria', async () => {
   await assertSucceeds(setDoc(doc(ana(), 'students', 'stu-2'), stamp('uid-ana', { ...student, id: 'stu-2' })));
@@ -83,14 +88,4 @@ test('ninguém retira o próprio acesso; retira o de colega', async () => {
   await assertSucceeds(setDoc(doc(ana(), 'staff', 'bia@escola.test'), access('uid-ana', 'bia@escola.test', false)));
   await assertFails(getDoc(doc(bia(), 'students', 'stu-1')));
   await assertFails(deleteDoc(doc(ana(), 'staff', 'saiu@escola.test')));
-});
-
-test('conta pessoal não libera outra conta pessoal; só renomeia ou desativa quem já tinha acesso', async () => {
-  const pessoal = () => as('uid-p', 'pessoal@gmail.com');
-  await assertFails(setDoc(doc(pessoal(), 'staff', 'qualquer@gmail.com'), access('uid-p', 'qualquer@gmail.com')));
-  await assertSucceeds(setDoc(doc(pessoal(), 'staff', 'pessoal@gmail.com'), { ...access('uid-p', 'pessoal@gmail.com'), name: 'Nome corrigido' }));
-  await assertSucceeds(setDoc(doc(pessoal(), 'staff', 'colega@gmail.com'), access('uid-p', 'colega@gmail.com', false)));
-  await assertFails(setDoc(doc(pessoal(), 'staff', 'colega@gmail.com'), access('uid-p', 'colega@gmail.com', true)));
-  // Conta da escola segue liberando colegas da escola.
-  await assertSucceeds(setDoc(doc(ana(), 'staff', 'nova5@escola.test'), access('uid-ana', 'nova5@escola.test')));
 });

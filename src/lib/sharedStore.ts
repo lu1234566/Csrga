@@ -8,7 +8,7 @@
  *   fica agrupado em poucos documentos ("pacotes"), para cada abertura ler pouco do banco.
  * - A auditoria só recebe acréscimos e o app carrega as entradas mais recentes.
  */
-import type { AuditLog, HubDataset } from '../types/pedagogical';
+import type { HubDataset } from '../types/pedagogical';
 import type { WorkspaceEntry } from '../components/WorkspaceV2';
 
 export type SharedState = { dataset: HubDataset; entries: WorkspaceEntry[] };
@@ -281,20 +281,4 @@ export function chronological(paths: string[], docs: Map<string, string>): strin
     const diff = (position.get(a) ?? 0) - (position.get(b) ?? 0);
     return collectionOf(a) === collectionOf(b) && order === 'desc' ? -diff : diff;
   });
-}
-
-/**
- * Estado a enviar numa importação (arquivo inicial ou cópia de segurança). A auditoria do arquivo não vai para o banco:
- * as regras só aceitam entradas em nome de quem grava, e reescrevê-las falsificaria o histórico. Ela continua no arquivo,
- * e a importação ganha uma entrada própria.
- */
-export function importState(file: SharedState, actor: { uid: string; name: string }, timestamp: string): SharedState {
-  const previous = file.dataset.auditLogs.length;
-  const entry: AuditLog = {
-    id: `aud_import_${Date.now()}`, actorUid: actor.uid, actorName: actor.name, actorRole: 'coordenacao',
-    action: 'IMPORTACAO_BASE', targetType: 'dataset', targetId: 'base', timestamp,
-    details: `Base importada: ${file.dataset.students.length} estudantes e ${file.entries.length} registros detalhados.`
-      + (previous ? ` As ${previous} entradas de auditoria anteriores ficam só no arquivo importado.` : ''),
-  };
-  return { dataset: { ...file.dataset, auditLogs: [entry] }, entries: file.entries };
 }

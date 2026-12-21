@@ -28,8 +28,7 @@ PUNCT = re.escape("!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~")
 
 def clean(text):
     """Texto legível a partir do markdown exportado: quebras de célula, escapes, negrito e linhas de formulário."""
-    s = html.unescape(text)
-    s = re.sub(r"<br\s*/?>", "\n", s, flags=re.I)
+    s = html.unescape(text.replace("&#10;", "\n"))
     s = re.sub(r"\\+([" + PUNCT + r"])", r"\1", s)
     s = s.replace("**", "")
     s = re.sub(r"<(https?://[^\s>]+)>", r"\1", s)

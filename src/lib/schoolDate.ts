@@ -17,9 +17,3 @@ export function schoolDateOffset(days: number, now = new Date()): string {
 export function formatSchoolDate(iso: string): string {
   return iso.split('-').reverse().join('/');
 }
-
-/** Data e hora locais no formato das entradas de auditoria (AAAA-MM-DD HH:MM). */
-export function nowFormatted(date = new Date()): string {
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}

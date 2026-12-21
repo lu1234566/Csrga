@@ -1,35 +1,11 @@
 import type { HubDataset, SourceRow } from '../types/pedagogical';
-import type { WorkspaceEntry } from '../components/WorkspaceV2';
 import { validateTeam } from './team';
 const validClasses=new Set(['1MIN1','2MIN1','2MIN2','3MIN1','SEM_TURMA']);
-const FORMAT='mentoria360-local-v2';
-export type PrivateBaseFile = { dataset: HubDataset; entries: WorkspaceEntry[] };
-/** Reads an import file or a backup: the dataset and, in a backup, the detailed records (matrículas, college, sessões). */
-export async function readPrivateBackup(file:File):Promise<PrivateBaseFile>{
-  if(file.size>15_000_000)throw new Error('Arquivo acima de 15 MB.');
-  let parsed:{format?:unknown;dataset?:unknown;workspaceEntries?:unknown};
-  try { parsed=JSON.parse(await file.text()); } catch { throw new Error('O arquivo não é um JSON válido.'); }
-  if(parsed?.format!==FORMAT)throw new Error('Formato inválido. Selecione o JSON de importação Mentoria360.');
-  const dataset=validatePrivateDataset(parsed.dataset);
-  const entries=parsed.workspaceEntries===undefined?[]:validateWorkspaceEntries(parsed.workspaceEntries,dataset);
-  return {dataset,entries};
-}
 export async function readPrivateBase(file:File):Promise<HubDataset>{
-  return (await readPrivateBackup(file)).dataset;
-}
-/** Same format as the import file, so it can be imported again into an empty shared base or into a local vault. */
-export function serializeBackup(dataset:HubDataset,entries:WorkspaceEntry[],exportedAt:string){
-  return JSON.stringify({format:FORMAT,backup:{exportedAt,students:dataset.students.length,entries:entries.length},dataset,workspaceEntries:entries});
-}
-export function validateWorkspaceEntries(input:unknown,dataset:HubDataset):WorkspaceEntry[]{
-  const ids=new Set(dataset.students.map(student=>student.id));
-  if(!Array.isArray(input)||input.some(entry=>
-    !entry || !ids.has(entry.studentId) || !Number.isInteger(entry.year) ||
-    !['id','moduleId','title','status','updatedAt'].every(key=>typeof entry[key]==='string') ||
-    !entry.values || typeof entry.values!=='object' || Array.isArray(entry.values) ||
-    Object.values(entry.values).some(value=>typeof value!=='string')
-  ))throw new Error('Registros detalhados inválidos.');
-  return input as WorkspaceEntry[];
+  if(file.size>15_000_000)throw new Error('Arquivo acima de 15 MB.');
+  const parsed=JSON.parse(await file.text());
+  if(parsed?.format!=='mentoria360-local-v2')throw new Error('Formato inválido. Selecione o JSON de importação Mentoria360.');
+  return validatePrivateDataset(parsed.dataset);
 }
 export function validatePrivateDataset(input:unknown):HubDataset{
   const d=input as HubDataset;

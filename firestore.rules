@@ -3,8 +3,7 @@ rules_version = '2';
 // Mentoria360 · base compartilhada da coordenação.
 // Só entra quem usa uma conta Google com e-mail verificado e está na lista staff/{e-mail} com active = true.
 // A primeira pessoa é cadastrada no console do Firebase; as demais são liberadas pelo app (Administração → Equipe),
-// sempre no mesmo domínio de e-mail de quem libera. Contas pessoais (Gmail, Hotmail...) só ganham acesso pelo console:
-// pelo app elas podem ser renomeadas ou desativadas, nunca liberadas. Todo o resto fica fechado.
+// sempre no mesmo domínio de e-mail de quem libera. Todo o resto fica fechado.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -26,19 +25,6 @@ service cloud.firestore {
 
     function domainOf(email) {
       return email.split('@')[1];
-    }
-
-    // Mesma lista de src/lib/team.ts (PERSONAL_EMAIL_DOMAINS).
-    function isPersonalDomain(domain) {
-      return domain in ['gmail.com', 'googlemail.com', 'hotmail.com', 'hotmail.com.br', 'outlook.com', 'outlook.com.br',
-        'live.com', 'msn.com', 'yahoo.com', 'yahoo.com.br', 'icloud.com', 'me.com', 'bol.com.br', 'uol.com.br',
-        'terra.com.br', 'ig.com.br', 'proton.me', 'protonmail.com'];
-    }
-
-    // A gravação não dá acesso novo: desativa, ou mantém ativa uma entrada que já estava ativa.
-    function grantsNoNewAccess() {
-      return request.resource.data.active == false
-        || (resource != null && resource.data.active == true);
     }
 
     // Cada gravação diz quem gravou (_by) e a posição na lista (_at).
@@ -83,7 +69,6 @@ service cloud.firestore {
       allow create, update: if isStaff()
         && email == email.lower()
         && domainOf(email) == domainOf(myEmail())
-        && (!isPersonalDomain(domainOf(email)) || grantsNoNewAccess())
         && request.resource.data.keys().hasOnly(['email', 'name', 'active', '_by'])
         && request.resource.data.email == email
         && request.resource.data.name is string

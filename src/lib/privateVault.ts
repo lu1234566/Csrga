@@ -1,6 +1,6 @@
 import type { HubDataset } from '../types/pedagogical';
 import type { WorkspaceEntry } from '../components/WorkspaceV2';
-import { validatePrivateDataset, validateWorkspaceEntries } from './privateImport';
+import { validatePrivateDataset } from './privateImport';
 
 const LEGACY_KEY = 'mentoria360_private_vault_v1';
 const DB_NAME = 'mentoria360_private_vault_v2';
@@ -87,7 +87,13 @@ export async function openPrivateVault(password: string): Promise<Snapshot> {
   catch { throw new Error('Senha incorreta ou arquivo local corrompido.'); }
   const snapshot = JSON.parse(new TextDecoder().decode(plain)) as Snapshot;
   const dataset = validatePrivateDataset(snapshot.dataset);
-  try { validateWorkspaceEntries(snapshot.entries, dataset); } catch { throw new Error('Registros locais inválidos.'); }
+  const ids = new Set(dataset.students.map(student => student.id));
+  if (!Array.isArray(snapshot.entries) || snapshot.entries.some(entry =>
+    !entry || !ids.has(entry.studentId) || !Number.isInteger(entry.year) ||
+    !['id','moduleId','title','status','updatedAt'].every(key => typeof entry[key as keyof WorkspaceEntry] === 'string') ||
+    !entry.values || typeof entry.values !== 'object' || Array.isArray(entry.values) ||
+    Object.values(entry.values).some(value => typeof value !== 'string')
+  )) throw new Error('Registros locais inválidos.');
   if (legacy) {
     try {
       await transact('readwrite', store => store.add(envelope, KEY));

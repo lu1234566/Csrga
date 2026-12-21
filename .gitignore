@@ -33,3 +33,6 @@ test-results/
 
 # Modelo vazio, sem dados pessoais, distribuído com o aplicativo.
 !public/templates/Mentoria360_Modelo_Importacao_Alunos.xlsx
+
+# Cópias de segurança institucionais, nunca versionar.
+*.m360backup
