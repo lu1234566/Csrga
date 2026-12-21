@@ -111,7 +111,9 @@ test('equipe: Ana se cadastra, libera Bia e o domínio externo é recusado', asy
   await expect(panel.getByRole('list', { name: 'Pessoas da equipe' }).getByRole('listitem').filter({ hasText: 'Profa. Bia Teste' })).toContainText(BIA);
   await saved(ana);
   await expect.poll(async () => (await serverDocs('staff')).find(s => s.email === BIA)?.active).toBe(true);
-  expect((await serverDocs('team_members')).map(m => `${m.name} <${m.email}>`).sort()).toEqual([`Coord. Ana Teste <${ANA}>`, `Profa. Bia Teste <${BIA}>`]);
+  // "Salvo" pode aparecer antes de a gravação da equipe começar: espera o banco.
+  await expect.poll(async () => (await serverDocs('team_members')).map(m => `${m.name} <${m.email}>`).sort())
+    .toEqual([`Coord. Ana Teste <${ANA}>`, `Profa. Bia Teste <${BIA}>`]);
   expect((await serverDocs('staff')).some(s => s.email === FORA)).toBe(false);
 });
 
@@ -189,6 +191,25 @@ test('mesmo estudante, campos diferentes, ao mesmo tempo: nenhuma mudança se pe
   await saved(ana); await saved(bia);
   const doc = (await serverDocs('students')).find(st => st.id === 'aluno-1')!;
   expect([doc.fullName, doc.classCode]).toEqual(['Aluna Um (nome pela Ana)', '1MIN1']);
+});
+
+test('formulário aberto enquanto outra pessoa salva: ao gravar, só o campo mudado vai, e a turma nova fica', async () => {
+  const form = (page: Page) => page.getByRole('dialog', { name: 'Editar cadastro' }).getByRole('form', { name: 'Editar cadastro' });
+  await directory(ana).getByRole('button', { name: 'Editar cadastro de Aluno Quatro (Bia)' }).click();
+  await expect(form(ana).getByLabel('Turma')).toHaveValue('3MIN1');
+  // Bia muda a turma e salva enquanto o formulário da Ana continua aberto.
+  await directory(bia).getByRole('button', { name: 'Editar cadastro de Aluno Quatro (Bia)' }).click();
+  await form(bia).getByLabel('Turma').selectOption('2MIN1');
+  await form(bia).getByRole('button', { name: 'Salvar alterações' }).click();
+  await saved(bia);
+  await expect(form(ana).getByTestId('edit-updated-meanwhile')).toBeVisible();
+  await expect(form(ana).getByLabel('Turma')).toHaveValue('2MIN1');
+  await form(ana).getByLabel('Nome completo').fill('Aluno Quatro (Bia e Ana)');
+  await form(ana).getByRole('button', { name: 'Salvar alterações' }).click();
+  await saved(ana);
+  for (const page of [ana, bia]) await expect(directory(page).getByRole('row', { name: /Aluno Quatro \(Bia e Ana\)/ })).toContainText('2MIN1');
+  const doc = (await serverDocs('students')).find(st => st.id === 'aluno-4')!;
+  expect([doc.fullName, doc.classCode, doc.programStage]).toEqual(['Aluno Quatro (Bia e Ana)', '2MIN1', 'DP']);
 });
 
 test('sem internet: a alteração espera e é enviada quando a conexão volta', async () => {

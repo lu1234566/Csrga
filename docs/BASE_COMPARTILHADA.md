@@ -5,9 +5,9 @@ Cada pessoa da coordenação entra com a própria conta Google da escola. O que 
 ## Como funciona
 
 - **Quem entra:** só contas Google com e-mail verificado que constem na lista de acesso (`staff/{e-mail}`) com `active: true`. Conta fora da lista vê "ainda não tem acesso". Não há cadastro por conta própria.
-- **Quem libera:** quem já tem acesso libera outra pessoa em Administração › Equipe, informando o **E-mail Google da escola**. A liberação só aceita e-mails do mesmo domínio de quem está liberando. Ninguém consegue desativar a própria conta. Quando alguém é desativado, a sessão dessa pessoa é fechada na hora.
+- **Quem libera:** quem já tem acesso libera outra pessoa em Administração › Equipe, informando o **E-mail Google da escola**. A liberação só aceita e-mails do mesmo domínio de quem está liberando. Contas pessoais (Gmail, Hotmail, Outlook, Yahoo, iCloud e afins) nunca são liberadas pelo site: só no console do Firebase, como a primeira pessoa. Pelo site, uma conta pessoal que já tem acesso pode ter o nome corrigido ou ser desativada. Ninguém consegue desativar a própria conta. Quando alguém é desativado, a sessão dessa pessoa é fechada na hora.
 - **Salvamento:** automático. O topo mostra **Salvo**, **Salvando…**, **Sem conexão: aguardando** ou **Não salvo**. Sem internet, as alterações ficam na aba e são enviadas quando a conexão volta. Fechar a aba com algo pendente pede confirmação.
-- **Edição ao mesmo tempo:** cada estudante e cada registro é um documento separado. Duas pessoas mexendo em estudantes diferentes, ou em campos diferentes do mesmo estudante, não se atrapalham. Se as duas mudarem o mesmo campo, vale a última gravação.
+- **Edição ao mesmo tempo:** cada estudante e cada registro é um documento separado. Duas pessoas mexendo em estudantes diferentes, ou em campos diferentes do mesmo estudante, não se atrapalham. O formulário de editar cadastro grava só os campos que a pessoa mudou: se outra pessoa salvar o mesmo cadastro enquanto ele está aberto, os campos não mexidos passam a mostrar a versão nova e um aviso explica isso. Se as duas mudarem o mesmo campo, vale a última gravação.
 - **Auditoria:** cada gravação leva a conta que gravou. O registro de auditoria só aceita inclusões: ninguém edita nem apaga entradas antigas pelo site.
 - **Sessão:** o login vale só para a aba aberta. Ao fechar o navegador, é preciso entrar de novo. Os dados não ficam gravados no computador.
 
@@ -32,8 +32,8 @@ O plano Spark permite 50 mil leituras e 20 mil gravações por dia. A base atual
 Os testes usam somente os emuladores oficiais do Firebase, com o projeto fictício `demo-mentoria360`, contas fictícias e dados fictícios. Nunca use o projeto real em testes.
 
 ```sh
-bun run test:rules    # regras do Firestore (17 casos)
-bun run test:shared   # navegador: login, importação, edição simultânea, offline, exclusão, revogação (11 cenários)
+bun run test:rules    # regras do Firestore (19 casos)
+bun run test:shared   # navegador: login, importação, edição simultânea, offline, exclusão, revogação, revisão histórica, backup cifrado (15 cenários)
 ```
 
 Ambos precisam de Java instalado. O segundo usa o mesmo Chromium da suíte `test:e2e`.

@@ -27,7 +27,7 @@ Status: candidato à versão estável. A homologação técnica não equivale à
 
 - A autenticação é Google com e-mail verificado e lista staff ativa; os testes incluem contas não cadastradas, revogadas, login diferente de Google, tentativa de autoautorização e falta de carimbo.
 - A auditoria não aceita alterações nem exclusões feitas pelo cliente; a identidade do autor é exigida no carimbo e em actorUid. A data e os detalhes enviados pelo cliente não constituem prova forense independente.
-- A política atual é deliberadamente colaborativa: qualquer membro ativo pode ler e editar todo o conteúdo, conceder acesso a colegas do mesmo domínio e desativá-los. Isso é um risco residual aceito apenas para o escopo de coordenação. Não adicionar professores/apoio enquanto não houver segregação real no servidor.
+- A política atual é deliberadamente colaborativa: qualquer membro ativo pode ler e editar todo o conteúdo, conceder acesso a colegas do mesmo domínio e desativá-los. Contas pessoais (Gmail, Hotmail e afins) não concedem acesso pelo app, nem são liberadas por ele: só pelo console do Firebase. Isso é um risco residual aceito apenas para o escopo de coordenação. Não adicionar professores/apoio enquanto não houver segregação real no servidor.
 - As regras limitam campos de alto nível, não validam cada campo aninhado ou todos os limites de texto. Um membro mal-intencionado pode corromper dados ou consumir quotas. O backup, revisão dos membros e política institucional são indispensáveis; não é uma certificação de segurança.
 - Não alterar a autorização em produção nem recriar registros para testar. Faturamento, propriedade do projeto e política institucional são decisões do responsável pela escola.
 
