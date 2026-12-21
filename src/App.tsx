@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Lock, Menu, Plus, Save, UserRound, X } from 'lucide-react';
-import { addStudentRows, canRegisterStudents, removeStudent, studentChanges, studentHasHistory, updateStudent, type StudentInput, type StudentRow } from './lib/studentRegistration';
+import { addStudentRows, canRegisterStudents, mergeStudentEdit, removeStudent, studentChanges, studentHasHistory, updateStudent, type StudentInput, type StudentRow } from './lib/studentRegistration';
 import { privateLinkMode } from './lib/privateLink';
 import { DOC_CHECK_MODULE, makeDocCheck, type DocCheckInput } from './lib/reconciliation';
 import { makeCouncilEntry, type CouncilDecisionDraft } from './lib/councilDecision';
@@ -123,10 +124,17 @@ function AppShell({ initialPrivateDataset, onCloseLink, shared }: { initialPriva
   const sync = shared?.sync;
   useEffect(() => {
     if (!sync) return;
+    let replaying = true;
     sync.onRemote(changes => {
-      setDataset(prev => applyDatasetChanges(prev, changes, sync.context));
-      setWorkspaceEntries(prev => applyEntryChanges(prev, changes, sync.context));
+      const apply = () => {
+        setDataset(prev => applyDatasetChanges(prev, changes, sync.context));
+        setWorkspaceEntries(prev => applyEntryChanges(prev, changes, sync.context));
+      };
+      // Mudança de outra pessoa entra na tela na hora: um clique logo em seguida (salvar um formulário, por exemplo)
+      // já trabalha sobre a base com essa mudança, e não sobre a tela anterior, o que a esconderia aqui.
+      if (replaying) apply(); else flushSync(apply);
     });
+    replaying = false;
     return () => sync.onRemote(null);
   }, [sync]);
   useEffect(() => { sync?.push({ dataset, entries: workspaceEntries }); }, [sync, dataset, workspaceEntries]);
@@ -244,11 +252,12 @@ function AppShell({ initialPrivateDataset, onCloseLink, shared }: { initialPriva
       return { ids: next.students.slice(dataset.students.length).map(s => s.id) };
     } catch (err) { return { error: err instanceof Error ? err.message : 'Não foi possível cadastrar.' }; }
   };
-  const handleStudentUpdate = (id: string, input: StudentInput): string | null => {
+  const handleStudentUpdate = (id: string, input: StudentInput, opened: StudentInput): string | null => {
     if (!canManageStudents) return 'Edição indisponível neste perfil.';
     try {
       const before = dataset.students.find(s => s.id === id);
-      const next = updateStudent(dataset, id, input, activeRole);
+      // Only the fields changed in the form: what another coordinator saved since it opened stays.
+      const next = updateStudent(dataset, id, before ? mergeStudentEdit(before, opened, input) : input, activeRole);
       const after = next.students.find(s => s.id === id);
       const changes = before && after ? studentChanges(before, after) : [];
       setEditingStudentId(null);
@@ -372,7 +381,7 @@ function AppShell({ initialPrivateDataset, onCloseLink, shared }: { initialPriva
     // Base compartilhada: o e-mail da pessoa na equipe libera (ou retira) a entrada com Google.
     if (shared) {
       const changes = accessChanges(previous, next);
-      if (changes.length) void saveStaffAccess(shared.user, changes).catch(() => showToast('A equipe foi salva, mas o banco recusou a mudança de acesso. Confira os e-mails.'));
+      if (changes.length) void saveStaffAccess(shared.user, changes).catch(() => showToast('A equipe foi salva, mas o banco recusou a mudança de acesso. Confira os e-mails: contas pessoais (Gmail, Hotmail…) só são liberadas no console do Firebase.'));
     }
   };
   const canAssign = (record: TimelineRecord) => Boolean(me) && canResolve(record);
@@ -594,7 +603,7 @@ function AppShell({ initialPrivateDataset, onCloseLink, shared }: { initialPriva
       <Dialog open={Boolean(editingStudent) && canManageStudents} title="Editar cadastro" size="lg" onClose={() => setEditingStudentId(null)}
         description={editingStudent ? editingStudent.fullName : undefined}>
         {editingStudent && <StudentEditForm key={editingStudent.id} student={editingStudent} students={dataset.students} mode={registrationMode}
-          onSave={input => handleStudentUpdate(editingStudent.id, input)} onCancel={() => setEditingStudentId(null)}
+          onSave={(input, opened) => handleStudentUpdate(editingStudent.id, input, opened)} onCancel={() => setEditingStudentId(null)}
           onDelete={studentHasHistory(dataset, editingStudent.id, workspaceEntries) ? undefined : () => handleStudentRemove(editingStudent.id)} />}
       </Dialog>
     </div>

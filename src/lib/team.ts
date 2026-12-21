@@ -16,6 +16,11 @@ export const cleanEmail = (email?: string) => (email ?? '').trim().toLowerCase()
 export const sameName = (a: string, b: string) => foldText(cleanOwner(a)) === foldText(cleanOwner(b));
 
 /** `domain`: na base compartilhada, só e-mails do mesmo domínio da conta de quem cadastra. */
+/** Contas pessoais: só ganham acesso pelo console do Firebase. Mesma lista de firestore.rules (isPersonalDomain). */
+export const PERSONAL_EMAIL_DOMAINS = ['gmail.com', 'googlemail.com', 'hotmail.com', 'hotmail.com.br', 'outlook.com', 'outlook.com.br',
+  'live.com', 'msn.com', 'yahoo.com', 'yahoo.com.br', 'icloud.com', 'me.com', 'bol.com.br', 'uol.com.br',
+  'terra.com.br', 'ig.com.br', 'proton.me', 'protonmail.com'];
+
 export function validateMember(draft: MemberDraft, team: TeamMember[], editingId?: string, domain?: string): MemberErrors {
   const errors: MemberErrors = {};
   const name = cleanOwner(draft.name);
@@ -30,6 +35,8 @@ export function validateMember(draft: MemberDraft, team: TeamMember[], editingId
   if (email) {
     if (!EMAIL.test(email) || email.length > 120) errors.email = 'Confira o e-mail (ex.: nome@escola.com.br).';
     else if (domain && email.split('@')[1] !== domain) errors.email = `Use um e-mail @${domain}, o mesmo domínio da sua conta.`;
+    else if (domain && PERSONAL_EMAIL_DOMAINS.includes(email.split('@')[1]) && team.find(m => m.id === editingId)?.email !== email)
+      errors.email = 'Contas pessoais (Gmail, Hotmail…) só são liberadas no console do Firebase. Use o e-mail da escola.';
     else if (team.some(m => m.id !== editingId && m.email === email)) errors.email = 'Este e-mail já está com outra pessoa da equipe.';
   }
   return errors;
