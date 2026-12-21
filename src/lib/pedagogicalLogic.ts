@@ -44,6 +44,7 @@ export const VISIBILITY_LABELS: Record<VisibilityLevel, string> = {
 };
 
 export const MILESTONE_STATUS_LABELS: Record<AcademicMilestone['stageStatus'], string> = {
+  nao_informado: 'Etapa não informada',
   nao_iniciado: 'Sem Tema',
   tema_definido: 'Tema Definido',
   em_andamento: 'Em Andamento',
@@ -52,6 +53,7 @@ export const MILESTONE_STATUS_LABELS: Record<AcademicMilestone['stageStatus'], s
 };
 
 export const MILESTONE_TYPE_LABELS: Record<AcademicMilestone['type'], string> = {
+  general_project: 'Projeto complementar',
   personal_project: 'Personal Project (MYP)',
   cas: 'CAS (DP)',
   extended_essay: 'Extended Essay (DP)',

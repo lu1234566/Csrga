@@ -5,6 +5,7 @@ import {
   MILESTONE_STATUS_LABELS, SUPPORT_STATUS_LABELS,
 } from './pedagogicalLogic';
 import { documentSnapshot, snapshotStatus } from './documentSnapshots';
+import { candidatePending, historicalCandidates } from './historicalReview';
 import { formatSchoolDate, getTodayIso } from './schoolDate';
 import type { HubDataset, StaffRole, Student, TimelineRecord } from '../types/pedagogical';
 
@@ -20,7 +21,8 @@ const date = (value?: string) => value && /^\d{4}-\d{2}-\d{2}/.test(value) ? for
 const statuses = { aberto:'Em aberto', em_progresso:'Em andamento', resolvido:'Concluído' };
 const displayClass = (classCode: string) => classCode === 'SEM_TURMA' ? 'Sem turma' : classCode;
 const list = (values: string[]) => values.length ? values.join(' · ') : 'Não informado';
-const within = (d: string, p: ReportPeriod) => Boolean(d) && (!p.from || d.slice(0,10)>=p.from) && (!p.to || d.slice(0,10)<=p.to);
+// Uma origem com data não confirmada só entra quando não há filtro temporal.
+const within = (d: string, p: ReportPeriod) => d ? (!p.from || d.slice(0,10)>=p.from) && (!p.to || d.slice(0,10)<=p.to) : !p.from&&!p.to;
 export const canUseStudentReports = (role: StaffRole) => role !== 'apoio_eventos';
 export const canUseStaffReport = (role: StaffRole) => role === 'coordenacao';
 
@@ -70,6 +72,12 @@ export function buildMeetingReport({dataset,student,role,audience,period,approve
   const open = allowed.filter(r=>r.followUpStatus!=='resolvido' && (r.followUpDate || r.actionItems?.trim()))
     .sort((a,b)=>(a.followUpDate||'9999').localeCompare(b.followUpDate||'9999'));
   const projects=dataset.milestones.filter(m=>m.studentId===student.id);
+  const historical=staff&&dataset.sourceMode==='local'?historicalCandidates(dataset).filter(c=>c.student.id===student.id&&candidatePending(c)):[];
+  const sourceProjects=historical.flatMap(c=>c.kind==='project'?[{
+    label:MILESTONE_TYPE_LABELS[c.type]+' · Origem da planilha (não revisada)',
+    detail:c.value+' · Etapa, supervisor e prazo não confirmados.',
+  }]:[]);
+  const unreviewedMeetings=historical.filter(c=>c.kind==='document'&&!c.restricted);
   const supports=dataset.supportPlans.filter(s=>s.studentId===student.id);
   const author = (r: TimelineRecord) => staff
     ? [r.followUpOwner&&'Responsável: '+r.followUpOwner,r.authorName&&'Registro: '+r.authorName].filter(Boolean).map(s=>' · '+s).join('')
@@ -87,11 +95,11 @@ export function buildMeetingReport({dataset,student,role,audience,period,approve
         {label:'Conselho de classe',detail:student.councilAlert ? 'Acompanhamento indicado' : 'Sem sinalização registrada'},
       ] : []),
     ]},
-    { title:'Projetos e próximos marcos', empty:'Nenhum projeto registrado.', rows:projects.map(m=>({
+    { title:'Projetos e próximos marcos', empty:'Nenhum projeto confirmado para este relatório.', rows:[...projects.map(m=>({
       label:`${MILESTONE_TYPE_LABELS[m.type]} · ${MILESTONE_STATUS_LABELS[m.stageStatus]}`,
       detail:[m.titleOrTopic||'Tema não informado',m.subjectArea,m.supervisorName&&'Supervisão: '+m.supervisorName,
         'Próximo prazo: '+date(m.nextDeadline)].filter(Boolean).join(' · '),
-    }))},
+    })),...sourceProjects]},
     { title:'Apoios acadêmicos e frequência', empty:'Nenhum apoio registrado.', rows:supports.map(s=>({
       label:`${s.subject||'Disciplina não informada'} · ${SUPPORT_STATUS_LABELS[s.status]}`,
       detail:s.attendanceRecorded===true ? `Frequência registrada: ${s.attendanceRate}% das sessões.` : 'Frequência não confirmada por sessões registradas.',
@@ -100,9 +108,9 @@ export function buildMeetingReport({dataset,student,role,audience,period,approve
       label:`${TIMELINE_CATEGORY_LABELS[r.category]} · ${dueState(r)} · ${statuses[r.followUpStatus]}`,
       detail:`Data do relato: ${date(r.occurredAt)}\n${r.actionItems?.trim()||'Ação não informada'}\nPrazo: ${date(r.followUpDate)}${author(r)}`,
     }))},
-    { title:'Histórico no período', empty:staff?'Nenhum registro pedagógico elegível no período.':'Nenhum registro selecionado para esta pauta.', rows:chronological.map(r=>({
+    { title:'Histórico no período', empty:staff?(unreviewedMeetings.length?'Existem relatos de origem aguardando revisão; ausência de registro estruturado não comprova ausência de atendimento.':'Nenhum registro pedagógico elegível no período.'):'Nenhum registro selecionado para esta pauta.', rows:chronological.map(r=>({
       label:`Data do relato: ${date(r.occurredAt)} · ${TIMELINE_CATEGORY_LABELS[r.category]}${author(r)}`,
-      detail:r.summary + (r.actionItems?.trim()?`\nCombinado: ${r.actionItems}\nSituação: ${statuses[r.followUpStatus]} · Prazo: ${date(r.followUpDate)}`:''),
+      detail:r.summary + (staff&&r.historicalSource?'\nOrigem histórica conferida em '+date(r.historicalSource.reviewedAt)+'.':'') + (r.actionItems?.trim()?`\nCombinado: ${r.actionItems}\nSituação: ${statuses[r.followUpStatus]} · Prazo: ${date(r.followUpDate)}`:''),
     }))},
     { title:'Para registrar durante a reunião', rows:[
       {label:'Motivo e participantes',detail:'____________________________________________________________'},
@@ -112,6 +120,13 @@ export function buildMeetingReport({dataset,student,role,audience,period,approve
   ];
 
   if(staff && dataset.sourceMode==='local'){
+    if(unreviewedMeetings.length)sections.splice(sections.length-1,0,{
+      title:'Histórico documental · revisão pendente',
+      rows:unreviewedMeetings.flatMap(c=>c.kind==='document'?[{
+        label:c.link.category,
+        detail:'Há texto de origem ainda não revisado. Datas citadas (não confirmam atendimento): '+(c.snapshot.dateMentions.join(' · ')||'não identificadas')+'. Veja a fila de revisão no Mentoria360.',
+      }]:[]),
+    });
     const references=dataset.legacyLinks.filter(link=>link.studentId===student.id);
     if(references.length)sections.splice(sections.length-1,0,{title:'Documentos vinculados · conferência',rows:references.map(link=>{
       const snapshot=documentSnapshot(dataset,link);

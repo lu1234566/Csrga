@@ -22,6 +22,7 @@ function fictitiousBase(): HubDataset {
   d.sourceInfo = { ...d.sourceInfo!, namedRows: 4 };
   d.legacyLinks = [{ id: 'doc-1', studentId: 'aluno-1', classCode: '2MIN1', category: 'Conversa com Mentor', title: 'Conversa fictícia', googleDocUrl: 'https://docs.google.com/document/d/FICTICIO123/edit', migratedAt: '2026-12-19' }];
   d.documentSnapshots = [{ linkId: 'doc-1', studentId: 'aluno-1', documentId: 'FICTICIO123', checkedAt: '2026-12-19', status: 'read', identity: 'title_match', title: 'Conversa fictícia', text: 'Texto fictício do documento.', dateMentions: ['2026-03-01'], hasContent: true }];
+  d.sourceRows = [{studentId:'aluno-1',sheet:'Planilha fictícia',row:2,fields:[{cell:'B2',label:'E E',value:'Tema fictício do projeto',link:''}]}];
   return d;
 }
 
@@ -82,7 +83,7 @@ test('primeira entrada: base vazia, importação da base fictícia', async ({ br
   await saved(ana);
   expect((await serverDocs('students')).length).toBe(4);
   expect((await serverDocs('meta')).length).toBe(1);
-  expect((await serverDocs('packs')).map(p => p.name).sort()).toEqual(['documentSnapshots', 'legacyLinks']);
+  expect((await serverDocs('packs')).map(p => p.name).sort()).toEqual(['documentSnapshots', 'legacyLinks', 'sourceRows']);
 });
 
 test('equipe: Ana se cadastra, libera Bia e o domínio externo é recusado', async () => {
@@ -254,6 +255,53 @@ test('recarregar a página mantém tudo, inclusive equipe, documentos e auditori
   await ana.getByRole('tab', { name: 'Registros detalhados' }).click();
   await ana.getByRole('region', { name: 'Registros detalhados' }).getByRole('navigation', { name: 'Tipos de registro' }).getByRole('button', { name: /^Matrículas e histórico/ }).click();
   await expect(ana.getByText('Matrícula fictícia registrada pela Bia', { exact: true })).toBeVisible();
+});
+
+test('duas pessoas revisam a mesma origem: uma gravação, sem duplicar ou sobrescrever', async () => {
+  for(const [page,text] of [[ana,'Resumo revisado pela Ana'],[bia,'Resumo revisado pela Bia']] as const){
+    await nav(page,'Administração').click();
+    await page.getByRole('tab',{name:'Histórico importado'}).click();
+    const panel=page.getByRole('region',{name:'Histórico importado'});
+    await panel.getByRole('button',{name:/Revisar Conversa com Mentor de/}).click();
+    const editor=panel.getByRole('region',{name:'Conferir origem selecionada'});
+    await editor.getByLabel('Confirmo que a origem pertence a este estudante.').check();
+    await editor.getByRole('textbox',{name:/Resumo pedagógico revisado/}).fill(text);
+    await editor.getByLabel('Sem data confirmada (não conta como atendimento datado).').check();
+    await editor.getByLabel(/Conferi o resumo e a visibilidade selecionada/).check();
+  }
+  await Promise.allSettled([ana,bia].map(page=>page.getByRole('button',{name:'Confirmar e registrar'}).click({timeout:3000})));
+  const rows=async()=>(await serverDocs('timeline_records')).filter(r=>String(r.id).startsWith('historical-document:'));
+  await expect.poll(async()=>(await rows()).length).toBe(1);
+  const winner=(await rows())[0].summary;
+  expect(['Resumo revisado pela Ana','Resumo revisado pela Bia']).toContain(winner);
+  await expect.poll(async()=>(await serverDocs('audit_logs')).filter(r=>r.action==='ORIGEM_HISTORICA_REVISADA').length).toBe(1);
+  for(const page of [ana,bia]){
+    await page.reload();await opened(page);
+    await nav(page,'Administração').click();await page.getByRole('tab',{name:'Histórico importado'}).click();
+    await expect(page.getByRole('region',{name:'Histórico importado'}).getByText('0 documentos pendentes')).toBeVisible();
+  }
+  expect((await rows())[0].summary).toBe(winner);
+  await ana.getByRole('region',{name:'Histórico importado'}).getByRole('button',{name:/Revisar Extended Essay/}).click();
+  const editor=ana.getByRole('region',{name:'Conferir origem selecionada'});
+  await editor.getByLabel('Confirmo que a origem pertence a este estudante.').check();
+  await editor.getByLabel(/Conferi o texto e confirmo que é adequado/).check();
+  await editor.getByRole('button',{name:'Confirmar e registrar'}).click();
+  await expect.poll(async()=>(await serverDocs('academic_milestones')).filter(r=>String(r.id).startsWith('historical-project:')).length).toBe(1);
+  await expect(bia.getByRole('region',{name:'Histórico importado'}).getByText('0 projetos pendentes')).toBeVisible();
+});
+
+test('sinal técnico confirma conexão em tempo real sem mudar estudantes',async()=>{
+  const before=await serverDocs('students');
+  for(const page of [ana,bia]){
+    await nav(page,'Administração').click();
+    await page.getByRole('tab',{name:'Base compartilhada'}).click();
+    await expect(page.getByRole('region',{name:'Teste de sincronização'}).getByRole('button',{name:'Enviar sinal de teste'})).toBeEnabled();
+  }
+  await ana.getByRole('button',{name:'Enviar sinal de teste'}).click();
+  await expect(bia.getByRole('region',{name:'Teste de sincronização'}).getByText(ANA,{exact:true})).toBeVisible();
+  await bia.getByRole('button',{name:'Enviar sinal de teste'}).click();
+  await expect(ana.getByRole('region',{name:'Teste de sincronização'}).getByText(BIA,{exact:true})).toBeVisible();
+  expect(await serverDocs('students')).toEqual(before);
 });
 
 test('Ana não retira o próprio acesso; ao desativar Bia, a sessão dela fecha na hora', async () => {

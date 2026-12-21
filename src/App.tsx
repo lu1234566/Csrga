@@ -9,6 +9,7 @@ import { projectWorkspace, workspaceId } from './lib/workspaceProjection';
 import { sharedConfigured } from './lib/sharedConfig';
 import { saveStaffAccess } from './lib/firebase';
 import { applyDatasetChanges, applyEntryChanges } from './lib/sharedStore';
+import { historicalCandidates, makeReviewedHistory, type HistoryDraft } from './lib/historicalReview';
 import { readPrivateBase } from './lib/privateImport';
 import { hasPrivateVault, writePrivateVault, openPrivateVault, removePrivateVault } from './lib/privateVault';
 import { scopeDataset } from './lib/classScope';
@@ -281,6 +282,29 @@ function AppShell({ initialPrivateDataset, onCloseLink, shared }: { initialPriva
     showToast(`Registro salvo${student ? ' para ' + student.fullName : ''}.${vaultHint}`);
   };
 
+  const handleReviewHistory = async (candidateId:string,draft:HistoryDraft):Promise<string|null> => {
+    if(activeRole!=='coordenacao'||!isPrivate)return 'Revisão disponível somente à coordenação na base privada.';
+    const candidate=historicalCandidates(viewDataset).find(c=>c.id===candidateId);
+    if(!candidate)return 'Origem indisponível. Atualize a lista.';
+    try {
+      const item=makeReviewedHistory(candidate,draft,{uid:currentUserUid,name:currentUserName},today);
+      const audit:AuditLog={id:'aud_history_'+crypto.randomUUID(),actorUid:currentUserUid,actorName:currentUserName,
+        actorRole:activeRole,action:'ORIGEM_HISTORICA_REVISADA',targetType:item.kind==='document'?'timeline_record':'academic_milestone',
+        targetId:item.record.id,details:'Origem conferida e registro estruturado pela coordenação.',timestamp:nowFormatted()};
+      if(sync)await sync.createReviewedHistory(item,audit);
+      else setDataset(prev=>{
+        if(item.kind==='document'){
+          if(prev.timelineRecords.some(r=>r.id===item.record.id))return prev;
+          return {...prev,timelineRecords:[item.record,...prev.timelineRecords],auditLogs:[audit,...prev.auditLogs]};
+        }
+        if(prev.milestones.some(m=>m.id===item.record.id))return prev;
+        return {...prev,milestones:[...prev.milestones,item.record],auditLogs:[audit,...prev.auditLogs]};
+      });
+      showToast('Revisão registrada com a origem preservada.'+vaultHint);
+      return null;
+    } catch(error){return error instanceof Error?error.message:'Não foi possível registrar a revisão.';}
+  };
+
   const handleDocumentCheck = (input: DocCheckInput) => {
     if (activeRole !== 'coordenacao') return;
     const link = dataset.legacyLinks.find(row => row.id === input.linkId);
@@ -520,6 +544,7 @@ function AppShell({ initialPrivateDataset, onCloseLink, shared }: { initialPriva
               onBack={() => { if (returnView === 'student') setSelectedStudentId(null); setActiveView(returnView); scrollTop(); }}
               onNavigate={student => { setSelectedStudentId(student.id); setOpenRecordOnStudent(false); rememberRecent(student.id); scrollTop(); }}
               onCreateTimelineRecord={handleCreateTimelineRecord} onResolveFollowUp={handleResolveFollowUp}
+              onReviewHistory={handleReviewHistory}
               onUpdateMilestoneStatus={handleUpdateMilestoneStatus} onUpdateSupportStatus={handleUpdateSupportStatus}
               onAuditSensitiveView={(stu, targetType, details) => appendAudit('CONSULTA_DADO_SENSIVEL', targetType, stu.id, details)}
               onOpenFamilyReport={openFamilyReport} onEditStudent={canManageStudents ? () => setEditingStudentId(selectedStudent.id) : undefined} />
@@ -538,7 +563,7 @@ function AppShell({ initialPrivateDataset, onCloseLink, shared }: { initialPriva
           {view === 'admin' && <AdminView tab={adminTab} onTab={setAdminTab} dataMode={dataMode} dataset={viewDataset} role={activeRole}
             entries={workspaceEntries} roleLocked={isPrivate || Boolean(authUser) || authLoading}
             onAddStudents={tab => setRegistrationTab(tab)} onEditStudent={student => setEditingStudentId(student.id)} onOpenStudent={student => openStudent(student)}
-            onCheck={handleDocumentCheck} onChangeRole={handleChangeRole}
+            onCheck={handleDocumentCheck} onChangeRole={handleChangeRole} today={today} onReviewHistory={handleReviewHistory}
             team={dataset.team ?? []} meId={me?.id} onSaveTeam={handleSaveTeam} onChooseMe={handleChooseMember} myEmail={authEmail || undefined} shared={shared?.status}
             vault={{ exists: vaultExists, busy: vaultBusy, error: vaultError, dirty, onImport: (file, password) => void handlePrivateImport(file, password),
               onUnlock: password => void unlockPrivate(password), onDelete: () => void deletePrivate(), onSave: () => void savePrivate(), onLock: lockPrivate, onCloseInvite: onCloseLink }} />}

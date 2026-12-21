@@ -4,6 +4,7 @@ import type { ClassCode, HubDataset, MilestoneStatus, MilestoneType, StaffRole, 
 import { canEditMilestones, MILESTONE_STATUS_LABELS, MILESTONE_TYPE_LABELS } from '../lib/pedagogicalLogic';
 import { shortDate } from '../lib/coverage';
 import { classLabel, foldText } from '../lib/text';
+import { candidatePending, historicalCandidates } from '../lib/historicalReview';
 
 type Props = {
   dataset: HubDataset; classFilter: ClassCode | 'ALL'; role: StaffRole; today: string;
@@ -11,11 +12,13 @@ type Props = {
   onOpenStudent: (student: Student) => void;
 };
 const COLUMNS: { status: MilestoneStatus; tone: string }[] = [
+  { status: 'nao_informado', tone: 'neutral' },
   { status: 'nao_iniciado', tone: 'warn' }, { status: 'tema_definido', tone: 'neutral' }, { status: 'em_andamento', tone: 'info' },
   { status: 'atencao', tone: 'danger' }, { status: 'concluido', tone: 'ok' },
 ];
 const TYPES: { id: MilestoneType | 'ALL'; label: string }[] = [
   { id: 'ALL', label: 'Todos' }, { id: 'personal_project', label: 'Personal Project' }, { id: 'extended_essay', label: 'Extended Essay' }, { id: 'cas', label: 'CAS' },
+  { id: 'general_project', label: 'Complementares' },
 ];
 const PER_COLUMN = 12;
 
@@ -34,6 +37,11 @@ export function ProjectsBoard({ dataset, classFilter, role, today, onUpdateMiles
   }, [dataset.milestones, students, classFilter, type, query]);
   const editable = canEditMilestones(role);
   const needAction = items.filter(m => m.stageStatus === 'nao_iniciado' || m.stageStatus === 'atencao').length;
+  const [showPending,setShowPending]=useState(false);
+  const pending=useMemo(()=>role==='coordenacao'?historicalCandidates(dataset).flatMap(c=>{
+    if(c.kind!=='project'||!candidatePending(c)||(classFilter!=='ALL'&&c.student.classCode!==classFilter)||(type!=='ALL'&&type!==c.type))return [];
+    return !query||foldText(c.student.fullName+' '+c.value).includes(foldText(query))?[c]:[];
+  }):[],[dataset,role,classFilter,type,query]);
 
   return <section aria-label="Projetos IB" className="stack">
     <div className="toolbar">
@@ -45,9 +53,18 @@ export function ProjectsBoard({ dataset, classFilter, role, today, onUpdateMiles
       </label>
       <p className="list-count">{items.length} projetos · {needAction} pedem ação</p>
     </div>
+    {pending.length>0&&<section className="card stack" aria-label="Projetos da planilha pendentes">
+      <div className="card-head"><div><h2>Projetos da planilha · {pending.length} a conferir</h2><p>Já vinculados aos estudantes, sem etapa ou prazo inferido. Abra a ficha e confirme na revisão histórica.</p></div></div>
+      <ul className="item-list">{(showPending?pending:pending.slice(0,12)).map(c=><li className="milestone" key={c.id}>
+        <div className="min-w-0"><p className="item-text"><strong>{c.student.fullName}</strong> · {MILESTONE_TYPE_LABELS[c.type]}</p><p className="item-text">{c.value}</p></div>
+        <button className="btn btn-ghost btn-sm" type="button" onClick={()=>onOpenStudent(c.student)}>Abrir ficha</button>
+      </li>)}</ul>
+      {pending.length>12&&<button type="button" className="btn btn-ghost btn-sm" onClick={()=>setShowPending(s=>!s)}>{showPending?'Mostrar menos':`Mostrar todos (${pending.length})`}</button>}
+    </section>}
     <div className="board" aria-label="Quadro de projetos por etapa">
       {COLUMNS.map(col => {
         const colItems = items.filter(m => m.stageStatus === col.status);
+        if (col.status === 'nao_informado' && !colItems.length) return null;
         const shown = expanded.has(col.status) ? colItems : colItems.slice(0, PER_COLUMN);
         return <div key={col.status} className="board-col" data-tone={col.tone} data-testid={`kanban-col-${col.status}`}>
           <h2 className="board-col-head"><span>{MILESTONE_STATUS_LABELS[col.status]}</span><span data-testid={`kanban-count-${col.status}`}>{colItems.length}</span></h2>

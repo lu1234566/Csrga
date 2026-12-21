@@ -12,8 +12,10 @@ import { classLabel, initials } from '../lib/text';
 import { ContactCell, Tabs } from './ui';
 import { RecordForm } from './RecordForm';
 import { WorkspaceV2, type WorkspaceEntry } from './WorkspaceV2';
+import { HistoricalReviewPanel } from './HistoricalReviewPanel';
+import { candidatePending, historicalCandidates, type HistoryDraft } from '../lib/historicalReview';
 
-type Tab = 'timeline' | 'academic' | 'supports' | 'legacy' | 'source' | 'records';
+type Tab = 'timeline' | 'academic' | 'supports' | 'legacy' | 'source' | 'records' | 'history';
 interface Props {
   student: Student;
   dataset: HubDataset;
@@ -30,6 +32,7 @@ interface Props {
   onBack: () => void;
   onNavigate: (student: Student) => void;
   onCreateTimelineRecord: (record: Omit<TimelineRecord, 'id'>) => void;
+  onReviewHistory: (candidateId:string,draft:HistoryDraft)=>Promise<string|null>;
   onResolveFollowUp: (recordId: string) => void;
   onUpdateMilestoneStatus: (milestoneId: string, status: MilestoneStatus) => void;
   onUpdateSupportStatus: (planId: string, status: SupportStatus) => void;
@@ -60,6 +63,8 @@ export function StudentPage(props: Props) {
   const [peiBusy, setPeiBusy] = useState(false);
 
   const milestones = dataset.milestones.filter(m => m.studentId === student.id);
+  const historyCandidates = useMemo(() => activeRole==='coordenacao'&&local
+    ? historicalCandidates(dataset).filter(c=>c.student.id===student.id&&candidatePending(c)) : [],[dataset,student.id,activeRole,local]);
   const supports = dataset.supportPlans.filter(p => p.studentId === student.id);
   const pei = institutionalPei ?? dataset.peiRecords[student.id];
   const links = dataset.legacyLinks.filter(l => l.studentId === student.id);
@@ -139,11 +144,13 @@ export function StudentPage(props: Props) {
       { id: 'academic', label: 'Projetos e conselho' },
       { id: 'supports', label: `Apoios e cuidado (${supports.length})` },
       { id: 'legacy', label: `Documentos (${links.length})` },
+      { id: 'history', label: `Revisão histórica (${historyCandidates.length})`, hidden: !local||activeRole!=='coordenacao' },
       { id: 'source', label: 'Planilha de origem', hidden: !local },
       { id: 'records', label: 'Registros detalhados', hidden: !props.workspace },
     ]} />
 
     <div id="student-panel" role="tabpanel" aria-labelledby={'student-tab-' + tab} className="stack">
+      {tab === 'history' && local && activeRole==='coordenacao' && <HistoricalReviewPanel dataset={dataset} studentId={student.id} today={today} onSave={props.onReviewHistory}/>}
       {tab === 'source' && local && <section className="card">
         <div className="card-head"><div><h2>Registros originais da planilha</h2><p>Valores preservados como estavam, sem inferir datas, presença ou diagnóstico. Campo vazio significa não informado.</p></div></div>
         {!sourceRows.length && <p className="muted-block">Nenhuma linha de planilha associada a este estudante.</p>}
@@ -176,10 +183,11 @@ export function StudentPage(props: Props) {
             const canResolve = activeRole !== 'professor' && (!rec.councilDecision || activeRole === 'coordenacao');
             return <li key={rec.id} className="timeline-item">
               <div className="timeline-head">
-                <p><strong>{TIMELINE_CATEGORY_LABELS[rec.category]}</strong> · <time dateTime={rec.occurredAt.slice(0, 10)}>{shortDate(rec.occurredAt, today)}</time> · {rec.authorName}</p>
+                <p><strong>{TIMELINE_CATEGORY_LABELS[rec.category]}</strong> · <time dateTime={rec.occurredAt.slice(0, 10)||undefined}>{shortDate(rec.occurredAt, today)}</time> · {rec.authorName}</p>
                 <span className={'item-meta' + (rec.visibilityLevel === 'restrito_coordenacao' ? ' text-danger' : '')}>{VISIBILITY_LABELS[rec.visibilityLevel]}</span>
               </div>
               <p className="timeline-text">{rec.summary}</p>
+              {rec.historicalSource&&<p className="item-meta">Origem histórica conferida em {shortDate(rec.historicalSource.reviewedAt,today)} · transcrição preservada em Documentos.</p>}
               {rec.actionItems?.trim() && <div className="timeline-next">
                 <p><strong>Próximo passo:</strong> {rec.actionItems}{rec.followUpOwner ? ` · ${rec.followUpOwner}` : ''}
                   {rec.followUpDate && <span className={'due ' + (overdue ? 'due-late' : '')}> · {overdue ? 'Venceu ' + shortDate(rec.followUpDate, today) : 'Até ' + shortDate(rec.followUpDate, today)}</span>}</p>
@@ -188,14 +196,19 @@ export function StudentPage(props: Props) {
               </div>}
             </li>;
           })}
-          {!timeline.length && <li className="muted-block">{visible.length ? 'Nenhum registro deste tipo.' : 'Nenhum registro ainda. Use Registrar para anotar a primeira conversa.'}</li>}
+          {!timeline.length && <li className="muted-block">{visible.length ? 'Nenhum registro deste tipo.' : historyCandidates.some(c=>c.kind==='document')?'Há relatos na origem aguardando conferência. Abra Revisão histórica para registrar o histórico.':'Nenhum registro ainda. Use Registrar para anotar a primeira conversa.'}</li>}
         </ol>
       </>}
 
       {tab === 'academic' && <>
         <section className="card">
           <div className="card-head"><div><h2>Projetos obrigatórios</h2><p>{student.programStage === 'MYP' ? 'MYP · Personal Project' : 'DP · CAS e Extended Essay'}</p></div></div>
-          {!milestones.length && <p className="muted-block">Nenhum projeto registrado. Use Registros detalhados para cadastrar.</p>}
+          {!milestones.length && !historyCandidates.some(c=>c.kind==='project') && <p className="muted-block">Nenhum projeto registrado. Use Registros detalhados para cadastrar.</p>}
+          {historyCandidates.some(c=>c.kind==='project')&&<div className="source-block stack">
+            <p className="item-meta">Projetos da planilha · etapa não informada, aguardando conferência</p>
+            {historyCandidates.flatMap(c=>c.kind==='project'?[<p className="item-text" key={c.id}><strong>{MILESTONE_TYPE_LABELS[c.type]}</strong> · {c.value}</p>]:[])}
+            <button className="btn btn-ghost btn-sm" type="button" onClick={()=>setTab('history')}>Conferir projetos da origem</button>
+          </div>}
           <ul className="item-list">{milestones.map((ms: AcademicMilestone) => <li key={ms.id} className="milestone">
             <div className="min-w-0">
               <p className="item-meta">{MILESTONE_TYPE_LABELS[ms.type]}{ms.subjectArea ? ' · ' + ms.subjectArea : ''}</p>

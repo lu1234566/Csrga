@@ -347,7 +347,7 @@
   .plain-table th { font-weight:700; background:#f6f8fb; }
 
   /* Quadro de projetos */
-  .board { display:grid; grid-template-columns:repeat(5,minmax(14rem,1fr)); gap:.75rem; overflow-x:auto; padding-bottom:.5rem; }
+  .board { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(14rem,1fr); gap:.75rem; overflow-x:auto; padding-bottom:.5rem; }
   .board-col { display:flex; flex-direction:column; min-width:0; background:#f6f8fb; border:1px solid var(--line); border-top:3px solid #94a3b8; border-radius:.75rem; }
   .board-col[data-tone=warn] { border-top-color:#d97706; }
   .board-col[data-tone=info] { border-top-color:var(--info); }
