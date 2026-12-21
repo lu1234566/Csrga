@@ -1,6 +1,6 @@
 # Mentoria360
 
-Protótipo de acompanhamento pedagógico. A compilação padrão abre uma demonstração com dados fictícios. Não use dados de estudantes em deploy público, no AI Studio, no Git ou em ambientes de teste.
+Mentoria360 · candidato à versão 1.0.0. Sistema de acompanhamento pedagógico. A compilação padrão abre uma demonstração com dados fictícios. Não use dados de estudantes em deploy público, no AI Studio, no Git ou em ambientes de teste.
 
 ## Rodar e validar
 ```sh
@@ -21,7 +21,7 @@ O Playwright roda contra o build de demonstração em loopback. Os perfis de men
 ## Modos
 - **Demonstração:** as seis telas, filtros, relatórios e simulação de perfis. Os registros detalhados (matrículas, reuniões, apoios, projetos, college) são projetados no Início, na Turma, na ficha e no Conselho sem armazenar uma cópia por tela.
 - **Cofre local:** [importação revisada](docs/IMPORTACAO_LOCAL.md) e [salvamento cifrado](docs/COFRE_LOCAL.md) em equipamento/origem autorizados. Sem login ou sincronização. Privacidade do processamento não implica autorização de uso de dados.
-- **Base compartilhada (desligada por padrão):** cada pessoa da coordenação entra com a conta Google da escola e as alterações vão para o Firestore da escola, com salvamento automático e atualização em tempo real para todos. Acesso só para os e-mails liberados na Equipe, do mesmo domínio. Configuração, limites e testes em [base compartilhada](docs/BASE_COMPARTILHADA.md); regras e riscos em [segurança](security_spec.md). Não há homologação nem implantação automática.
+- **Base compartilhada (desligada por padrão):** cada pessoa da coordenação entra com a conta Google da escola e as alterações vão para o Firestore da escola, com salvamento automático e atualização em tempo real para todos. Acesso só para os e-mails liberados na Equipe, do mesmo domínio. Configuração, limites e testes em [base compartilhada](docs/BASE_COMPARTILHADA.md); regras e riscos em [segurança](security_spec.md). Veja a [homologação](docs/HOMOLOGACAO_1_0.md) e o [backup e recuperação](docs/BACKUP_E_RECUPERACAO.md). A aprovação institucional permanece necessária.
 
 A logo fornecida é usada na navegação e nos relatórios. Não se presume aprovação institucional de um deploy por constar a identidade visual.
 

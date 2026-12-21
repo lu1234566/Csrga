@@ -304,6 +304,43 @@ test('sinal técnico confirma conexão em tempo real sem mudar estudantes',async
   expect(await serverDocs('students')).toEqual(before);
 });
 
+test('backup cifrado baixa, verifica senha e dados no celular sem escrever na base',async()=>{
+  const before=await serverDocs('students');
+  await ana.setViewportSize({width:390,height:844});
+  await expect(ana.getByRole('tab',{name:'Base compartilhada'})).toBeVisible();
+  const panel=ana.getByRole('region',{name:'Backup e recuperação'});
+  const password='senha fictícia longa de backup';
+  await panel.getByLabel('Senha exclusiva do backup (mínimo 16 caracteres)').fill(password);
+  await panel.getByLabel('Confirmar senha do backup').fill(password);
+  const download=ana.waitForEvent('download');
+  await panel.getByRole('button',{name:'Baixar backup cifrado'}).click();
+  const file=await download;
+  expect(file.suggestedFilename()).toMatch(/\.m360backup$/);
+  const path=(await file.path())!;
+  const {readFile}=await import('node:fs/promises');
+  const {decryptBackup,backupCounts}=await import('../src/lib/sharedBackup');
+  const encrypted=await readFile(path,'utf8');
+  expect(encrypted).not.toContain('Aluna Fictícia');
+  const snapshot=await decryptBackup(encrypted,password);
+  expect(backupCounts(snapshot).students).toBe(before.length);
+  expect(backupCounts(snapshot).staff).toBeGreaterThanOrEqual(2);
+  expect(backupCounts(snapshot).audit_logs).toBeGreaterThan(0);
+  await panel.getByLabel('Arquivo de backup cifrado').setInputFiles(path);
+  await panel.getByLabel('Senha do arquivo').fill('senha errada');
+  await panel.getByRole('button',{name:'Verificar integridade'}).click();
+  await expect(panel.getByRole('alert')).toContainText('Senha incorreta');
+  await panel.getByLabel('Senha do arquivo').fill(password);
+  await panel.getByRole('button',{name:'Verificar integridade'}).click();
+  await expect(panel.getByRole('status')).toContainText('Backup válido');
+  const overflow=await ana.evaluate(()=>({width:document.documentElement.scrollWidth,items:Array.from(document.querySelectorAll('main *')).filter(e=>e.getBoundingClientRect().right>391).map(e=>e.tagName+'.'+e.className).slice(0,12)}));
+  expect(overflow.width,JSON.stringify(overflow.items)).toBeLessThanOrEqual(391);
+  const {execFileSync}=await import('node:child_process');
+  const result=execFileSync('bun',['scripts/rehearse_backup.ts',path,'demo-mentoria360-restore'],{env:{...process.env,FIRESTORE_EMULATOR_HOST:'127.0.0.1:8080',MENTORIA_BACKUP_PASSWORD:password},encoding:'utf8'});
+  expect(result).toContain('Ensaio concluído');
+  expect(await serverDocs('students')).toEqual(before);
+  await ana.setViewportSize({width:1280,height:720});
+});
+
 test('Ana não retira o próprio acesso; ao desativar Bia, a sessão dela fecha na hora', async () => {
   await nav(ana, 'Administração').click();
   await ana.getByRole('tab', { name: /^Equipe/ }).click();

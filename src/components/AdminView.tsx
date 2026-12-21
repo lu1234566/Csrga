@@ -9,6 +9,8 @@ import type { RegistrationTab } from './StudentRegistration';
 import { ImportReconciliation } from './ImportReconciliation';
 import { HistoricalReviewPanel } from './HistoricalReviewPanel';
 import { SyncProbePanel } from './SyncProbePanel';
+import { SharedBackupPanel } from './SharedBackupPanel';
+import { BaseAuditPanel } from './BaseAuditPanel';
 import type { HistoryDraft } from '../lib/historicalReview';
 import { TeamPanel } from './TeamPanel';
 import { EmptyState, Field, PageHelp, Tabs, describedBy } from './ui';
@@ -71,10 +73,10 @@ export function AdminView({ tab, onTab, dataMode, dataset, role, entries, vault,
     <div id="admin-panel" role="tabpanel" aria-labelledby={'admin-tab-' + current} className="stack">
       {current === 'students' && <StudentDirectory students={dataset.students} onAdd={onAddStudents} onEdit={onEditStudent} onOpen={onOpenStudent} />}
       {current === 'team' && <TeamPanel team={team} meId={meId} mode={dataMode} myEmail={myEmail} onSave={onSaveTeam} onChooseMe={onChooseMe} />}
-      {current === 'data' && <VaultPanel mode={dataMode} vault={vault} studentCount={dataset.students.length} shared={shared} />}
-      {current === 'review' && <ImportReconciliation dataset={dataset} entries={entries} onCheck={onCheck} />}
+      {current === 'data' && <><VaultPanel mode={dataMode} vault={vault} studentCount={dataset.students.length} shared={shared} />{dataMode==='institutional'&&<SharedBackupPanel blocked={!!shared?.pending||!!shared?.error}/>}</>}
+      {current === 'review' && <>{dataset.sourceMode==='local'&&<BaseAuditPanel dataset={dataset} entries={entries} onHistory={()=>onTab('history')}/>}<ImportReconciliation dataset={dataset} entries={entries} onCheck={onCheck} /></>}
       {current === 'history' && dataset.sourceMode==='local' && role==='coordenacao' && <HistoricalReviewPanel dataset={dataset} today={today} onSave={onReviewHistory}/>}
-      {current === 'access' && <AccessPanel dataset={dataset} role={role} roleLocked={roleLocked} onChangeRole={onChangeRole} />}
+      {current === 'access' && <AccessPanel dataset={dataset} role={role} roleLocked={roleLocked} onChangeRole={onChangeRole} institutional={dataMode==='institutional'} />}
     </div>
   </section>;
 }
@@ -156,12 +158,12 @@ function VaultPanel({ mode, vault, studentCount, shared }: { mode: DataMode; vau
   </section>;
 }
 
-function AccessPanel({ dataset, role, roleLocked, onChangeRole }: { dataset: HubDataset; role: StaffRole; roleLocked: boolean; onChangeRole: (role: StaffRole) => void }) {
+function AccessPanel({ dataset, role, roleLocked, onChangeRole, institutional }: { dataset: HubDataset; role: StaffRole; roleLocked: boolean; onChangeRole: (role: StaffRole) => void; institutional:boolean }) {
   const canSeeAudit = canViewAuditLogs(role);
   return <>
     <section className="card" aria-labelledby="rbac-title">
       <div className="card-head"><div><h2 id="rbac-title">O que cada perfil vê e pode fazer</h2>
-        <p>As mesmas regras valem na tela e nas regras de segurança do banco institucional.</p></div></div>
+        {institutional?<p>Todos os membros ativos da lista de acesso têm leitura e edição integral no banco institucional, inclusive dados restritos. A tabela abaixo descreve apenas os perfis de interface, não permissões independentes no Firestore.</p>:<p>Perfis usados para organizar a interface nos modos de demonstração e local.</p>}</div></div>
       <div className="grid-wrap"><table className="grid-table">
         <thead><tr><th scope="col">Perfil</th><th scope="col">Pode ver</th><th scope="col">Pode alterar</th>{!roleLocked && <th scope="col"><span className="sr-only">Simular</span></th>}</tr></thead>
         <tbody>{RBAC.map(row => <tr key={row.role}>

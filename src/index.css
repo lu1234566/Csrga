@@ -561,3 +561,9 @@
   .app-shell .reconciliation-print { position:absolute; inset:0 auto auto 0; width:100%; padding:0; border:none; box-shadow:none; }
   .reconciliation-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
+
+/* Arquivo de backup pode ter um nome comprido; não amplia o formulário no celular. */
+.backup-panel, .backup-panel .record-form, .backup-panel .field { min-width:0; max-width:100%; }
+.backup-panel input { width:100%; min-width:0; max-width:100%; }
+.backup-panel .notice, .backup-panel .item-meta { overflow-wrap:anywhere; }
+.backup-panel button { white-space:normal; }

@@ -2,7 +2,19 @@
 
 Uma página para deixar ao lado do computador. O mesmo guia abre no site pelo botão **Guia rápido**, no menu lateral, e cada tela tem um **Como usar esta tela** logo abaixo do título.
 
-## Antes de começar (uma vez por computador)
+## Antes de começar no site institucional
+
+1. Abra [Mentoria360](https://mentoria-five-tau.vercel.app/) e entre com a conta Google da escola autorizada.
+2. Aguarde a base compartilhada abrir. Não é preciso carregar o JSON novamente.
+3. Confira o estado Salvo após cada edição. Ao fechar, espere as alterações pendentes.
+
+Em Administração, use **Histórico importado** para os resumos de origem, **Conferência das planilhas** para a qualidade dos dados e **Base compartilhada** para testar a conexão e gerar/verificar a cópia cifrada semanal.
+
+A lista de acesso é integral; as quatro contas autorizadas veem toda a base. Não compartilhe a versão integral de relatório com famílias.
+
+Consulte [backup e recuperação](BACKUP_E_RECUPERACAO.md) e [homologação](HOMOLOGACAO_1_0.md).
+
+## Antes de começar (modo de demonstração ou cofre local)
 
 1. No topo da tela, clique em **Quem está usando?** e escolha o seu nome.
 2. Pronto: o **Início** passa a mostrar **Seu trabalho hoje**, com o que está com você e o que está sem responsável nas suas turmas.

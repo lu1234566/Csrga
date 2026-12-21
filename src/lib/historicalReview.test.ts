@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { syntheticPrivateBase } from './syntheticPrivateFixture';
-import { candidatePending, historicalCandidates, initialHistoryDraft, makeReviewedHistory, suggestedHistoricalDraft } from './historicalReview';
+import { candidatePending, historicalCandidates, historicalReadingBlocks, initialHistoryDraft, makeReviewedHistory, suggestedHistoricalDraft } from './historicalReview';
 import { buildMeetingReport } from './meetingReport';
 import { computeCoverage } from './coverage';
 import { emptyDataset, fromDocs, toDocs } from './sharedStore';
@@ -100,4 +100,11 @@ describe('revisão histórica com origem preservada',()=>{
     expect(candidatePending(historicalCandidates(restored).find(c=>c.id===candidate.id)!)).toBe(false);
     expect(emptyDataset().timelineRecords).toHaveLength(0);
   });
+});
+
+test('blocos longos preservam palavras e a ordem da transcrição',()=>{
+ const source='Primeiro relato.\n\nSegundo relato! Com acentos. '+('Uma frase completa. '.repeat(75));
+ const blocks=historicalReadingBlocks(source,100);
+ expect(blocks.length).toBeGreaterThan(1);
+ expect(blocks.join(' ').replace(/\s+/g,' ').trim()).toBe(source.replace(/\s+/g,' ').trim());
 });

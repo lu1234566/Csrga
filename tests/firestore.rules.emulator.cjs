@@ -37,6 +37,14 @@ test('coordenação lê e lista a base', async () => {
   await assertSucceeds(getDocs(collection(ana(), 'students')));
   await assertSucceeds(getDocs(query(collection(ana(), 'audit_logs'), orderBy('_at', 'desc'), limit(200))));
 });
+test('exportação integral só por membros ativos: inclui auditoria, staff e pacotes',async()=>{
+  for(const group of ['students','staff','packs','meta','audit_logs','pei_records']){
+    await assertSucceeds(getDocs(collection(ana(),group)));
+    await assertFails(getDocs(collection(as('uid-x','curioso@escola.test'),group)));
+    await assertFails(getDocs(collection(as('uid-s','saiu@escola.test'),group)));
+    await assertFails(getDocs(collection(environment.unauthenticatedContext().firestore(),group)));
+  }
+});
 test('coordenação grava e apaga estudante com carimbo de autoria', async () => {
   await assertSucceeds(setDoc(doc(ana(), 'students', 'stu-2'), stamp('uid-ana', { ...student, id: 'stu-2' })));
   await assertSucceeds(updateDoc(doc(bia(), 'students', 'stu-2'), { fullName: 'Outra Pessoa', _by: 'uid-bia', _at: 1 }));

@@ -95,6 +95,21 @@ export function suggestedHistoricalDraft(text:string) {
   return cleaned.length>=5&&cleaned.length<=2500?cleaned:'';
 }
 
+/** Divide documentos longos em blocos de leitura, sem resumir nem inventar separações.
+ * Mantém todas as palavras; uma frase excepcionalmente longa fica inteira. */
+export function historicalReadingBlocks(text:string,max=900):string[]{
+ const original=text.replace(/\r\n?/g,'\n').trim();
+ if(!original)return [];
+ const chunks=original.match(/[^.!?\n]+[.!?]+(?:[”"']+)?|[^.!?\n]+|[.!?]+|\n+/g)??[original];
+ const out:string[]=[];let block='';
+ for(const part of chunks){
+  if(block.trim()&&(block.length+part.length>max||part.includes('\n\n'))){out.push(block.trim());block='';}
+  block+=part;
+ }
+ if(block.trim())out.push(block.trim());
+ return out;
+}
+
 export function initialHistoryDraft(candidate:HistoricalCandidate):HistoryDraft {
   return {identityConfirmed:false,reviewed:false,summary:candidate.kind==='project'?candidate.value:suggestedHistoricalDraft(candidate.snapshot.text),
     occurredAt:'',unknownDate:false,visibility:candidate.kind==='document'&&candidate.restricted?'restrito_coordenacao':'mentoria',

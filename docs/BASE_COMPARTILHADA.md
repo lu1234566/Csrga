@@ -41,5 +41,5 @@ Ambos precisam de Java instalado. O segundo usa o mesmo Chromium da suíte `test
 ## O que a escola ainda precisa decidir
 
 - Base legal (LGPD), finalidade, prazo de guarda e quem pode ter acesso. Todas as pessoas liberadas veem a base inteira, inclusive PEI, saúde e ocorrências; o perfil escolhido no topo organiza as telas, mas não restringe o acesso.
-- Backup: a exportação gerenciada do Firestore exige o plano pago (Blaze). No plano gratuito ainda não há cópia de segurança automática; o arquivo JSON original continua sendo o ponto de partida, mas não contém o que foi editado depois da importação.
+- Backup: a exportação gerenciada do Firestore exige o plano pago (Blaze). No plano gratuito, use a [cópia manual cifrada e verificação de backup](BACKUP_E_RECUPERACAO.md) semanalmente. Não há cópia automática e o arquivo JSON original não contém alterações posteriores à importação.
 - Quem administra o projeto Firebase e revisa a lista `staff`.
